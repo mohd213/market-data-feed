@@ -228,7 +228,7 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
     pos50 = ((last_c - l50) / (h50 - l50) * 100.0) if h50 > l50 else 50.0
     return {
         "time": str(df["time"].iloc[-1])[:16], "close": fmt_num(last_c, dec), "chg": f"{chg:+.2f}%",
-        "rsi": rsi_s, "atr": atr_s, "ema20": ema(20), "ema50": ema(50),
+        "rsi": rsi_s, "atr": atr_s, "ema20": ema(20), "ema50": ema(50), "ema200": ema(200),
         "h50": fmt_num(h50, dec), "mid50": fmt_num((h50 + l50) / 2, dec), "l50": fmt_num(l50, dec), "pos50": f"{pos50:.1f}%",
     }
 
@@ -237,18 +237,19 @@ def main():
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc + timedelta(hours=2)
 
+    # زيادة كمية البيانات وتضمين كافة الفريمات: W1 + D1 + H4 + H1 + M15 + M5
     specs = []
     for asset, sym in ALL_SYMBOLS.items():
         specs.extend([
-            (asset, sym, "D1", "1d", "6mo", 60),
-            (asset, sym, "H1", "1h", "60d", 120),
-            (asset, sym, "M15", "15m", "15d", 100),
+            (asset, sym, "W1", "1wk", "10y", 300),
+            (asset, sym, "D1", "1d", "3y", 400),
+            (asset, sym, "H1", "1h", "365d", 350),
+            (asset, sym, "M15", "15m", "60d", 300),
+            (asset, sym, "M5", "5m", "30d", 300),
         ])
-        if asset in ("EURUSD", "GBPUSD"):
-            specs.append((asset, sym, "M5", "5m", "5d", 80))
 
     raw_store = {a: {} for a in ALL_SYMBOLS}
-    with ThreadPoolExecutor(max_workers=10) as ex:
+    with ThreadPoolExecutor(max_workers=12) as ex:
         news_fut = ex.submit(fetch_news)
         cot_fut = ex.submit(fetch_cot)
         futs = {ex.submit(fetch_yf, s, p, iv): (a, tf, cnt) for a, s, tf, iv, p, cnt in specs}
@@ -269,15 +270,16 @@ def main():
         for tf, (hist, cnt) in raw_store[a].items():
             frames[tf] = format_df(hist, a).tail(cnt)
         if "H1" in raw_store[a]:
-            frames["H4"] = format_df(resample_ohlcv(raw_store[a]["H1"][0], "4h"), a).tail(120)
+            frames["H4"] = format_df(resample_ohlcv(raw_store[a]["H1"][0], "4h"), a).tail(300)
         collected[a] = frames
 
     lines = [
         "# MASAD AI-READY MARKET FEED (UTC)",
         f"- **Updated:** `{now_utc.strftime('%Y-%m-%d %H:%M UTC')}` | `{now_local.strftime('%Y-%m-%d %H:%M GMT+2')}`",
+        "- **Timeframes Included:** `W1 (300)`, `D1 (400)`, `H4 (300)`, `H1 (350)`, `M15 (300)`, `M5 (300)`",
         "", "## 1. Upcoming Economic Calendar (High & Medium)",
     ]
-    upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=2)][:18]
+    upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=2)][:22]
     if upcoming:
         lines += ["| Time UTC | CCY | Impact | Event | Forecast | Prev |", "|---|---|---|---|---|---|"]
         for e in upcoming:
@@ -287,8 +289,8 @@ def main():
 
     lines += [
         "", "## 2. Quant Snapshot (H1 Ref)",
-        "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | 50-Bar Pos% |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     lvl_rows, adr_rows, h1_series = [], [], {}
     for a in ALL_SYMBOLS:
@@ -298,13 +300,16 @@ def main():
         if ref is None or ref.empty:
             continue
         m = compute_metrics(ref, a)
-        lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['pos50']} |")
+        lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['ema200']} | {m['pos50']} |")
         h1_series[a] = pd.Series(ref["close"].to_numpy(dtype=np.float64), index=pd.to_datetime(ref["time"]).dt.floor("1h")).groupby(level=0).last()
 
         d1 = tfs.get("D1")
+        w1 = tfs.get("W1")
+        pwh = fmt_num(w1.iloc[-2]["high"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
+        pwl = fmt_num(w1.iloc[-2]["low"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         if d1 is not None and len(d1) >= 5:
             prev_d, curr_d = d1.iloc[-2], d1.iloc[-1]
-            lvl_rows.append(f"| **{a}** | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(prev_d['close'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} | {m['h50']} | {m['mid50']} | {m['l50']} |")
+            lvl_rows.append(f"| **{a}** | {pwh} | {pwl} | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(prev_d['close'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} |")
             mult, unit = PIP_MULTIPLIERS.get(a, (1, "pts"))
             rngs = (d1["high"] - d1["low"]) * mult
             adr10 = float(rngs.iloc[:-1].tail(10).mean())
@@ -313,7 +318,7 @@ def main():
             adr_rows.append(f"| **{a}** | {today_r:.1f} {unit} | {adr10:.1f} {unit} | {cons:.0f}% |")
 
     if lvl_rows:
-        lines += ["", "## 3. Daily Levels & 50-Bar Range", "| Asset | PDH | PDL | PDC | Curr H | Curr L | H50 | Mid50 | L50 |", "|---|---|---|---|---|---|---|---|---|", *lvl_rows]
+        lines += ["", "## 3. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
     if adr_rows:
         lines += ["", "## 4. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
 
@@ -338,7 +343,7 @@ def main():
     raw_parts = [summary_md, "", "## 7. Raw OHLCV Candles (UTC)"]
     for a in ALL_SYMBOLS:
         dec = ASSET_DECIMALS.get(a, 4)
-        for tf in ["D1", "H4", "H1", "M15", "M5"]:
+        for tf in ["W1", "D1", "H4", "H1", "M15", "M5"]:
             df = collected.get(a, {}).get(tf)
             if df is None or df.empty:
                 continue
