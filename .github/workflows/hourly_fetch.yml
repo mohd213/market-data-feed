@@ -1,0 +1,93 @@
+name: Hourly Market Data Fetch
+
+on:
+  schedule:
+    # يعمل تلقائياً عند الدقيقة 55 من كل ساعة (من الإثنين إلى الجمعة)
+    - cron: '55 * * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch market data
+        run: python fetch_data.py
+
+      - name: Send data feed to Gmail & clean emails older than 2 days
+        env:
+          GMAIL_USER: mwla213@gmail.com
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: |
+          python - << 'EOF'
+          import os, smtplib, imaplib
+          from email.message import EmailMessage
+          from datetime import datetime, timezone, timedelta
+
+          pwd = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
+          if not pwd:
+              print("GMAIL_APP_PASSWORD secret is missing; skipping email.")
+              raise SystemExit(0)
+
+          user = os.environ["GMAIL_USER"]
+          now_utc = datetime.now(timezone.utc)
+          now_s = now_utc.strftime("%Y-%m-%d %H:%M UTC")
+          with open("summary.md", "r", encoding="utf-8") as f:
+              summary = f.read()
+          with open("latest.md", "rb") as f:
+              latest_bytes = f.read()
+
+          # 1) إرسال التحديث الجديد
+          msg = EmailMessage()
+          msg["Subject"] = f"[MARKET_DATA_FEED] {now_s}"
+          msg["From"] = user
+          msg["To"] = user
+          msg.set_content(summary)
+          msg.add_attachment(latest_bytes, maintype="text", subtype="plain", filename="latest.md")
+
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+              smtp.login(user, pwd)
+              smtp.send_message(msg)
+          print("Sent [MARKET_DATA_FEED] email to", user)
+
+          # 2) حذف رسائل [MARKET_DATA_FEED] الأقدم من يومين تلقائياً
+          cutoff = (now_utc - timedelta(days=2)).strftime("%d-%b-%Y")
+          try:
+              with imaplib.IMAP4_SSL("imap.gmail.com", 993) as imap:
+                  imap.login(user, pwd)
+                  for mailbox in ('"INBOX"', '"[Gmail]/Sent Mail"'):
+                      st, _ = imap.select(mailbox)
+                      if st != "OK":
+                          continue
+                      st, data = imap.search(None, f'(BEFORE {cutoff} SUBJECT "[MARKET_DATA_FEED]")')
+                      if st == "OK" and data and data[0]:
+                          ids = data[0].split()
+                          for mid in ids:
+                              imap.store(mid, "+X-GM-LABELS", "\\Trash")
+                              imap.store(mid, "+FLAGS", "\\Deleted")
+                          imap.expunge()
+                          print(f"Cleaned {len(ids)} old feed emails from {mailbox} (before {cutoff})")
+          except Exception as e:
+              print("Cleanup warning:", e)
+          EOF
+
+      - name: Commit and push updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add latest.md summary.md
+          git diff --staged --quiet || git commit -m "Update market data $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push
