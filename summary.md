@@ -1,5 +1,5 @@
 # MASAD AI-READY MARKET FEED (UTC)
-- **Updated:** `2026-12-06 10:12 UTC` | `2026-12-06 12:12 GMT+2`
+- **Updated:** `2026-12-06 10:26 UTC` | `2026-12-06 12:26 GMT+2`
 - **Timeframes Included:** `W1 (300)`, `D1 (400)`, `H4 (300)`, `H1 (350)`, `M15 (300)`, `M5 (300)`
 
 ## 1. Upcoming Economic Calendar (High & Medium)
@@ -56,7 +56,17 @@
 | **US10Y** | BULL | BULL | BULL | NEUTRAL | 15.5 (+28.6/-26.0) | 0.037 |
 | **IEF** | BEAR | NEUTRAL | BEAR | NEUTRAL | 16.2 (+32.3/-30.0) | 0.193 |
 
-## 4. Unmitigated FVGs, OTE Zones & SMT Check
+## 4. ICT Session Liquidity (Asian Range 00-05 UTC & NY Midnight Open 05:00 UTC)
+| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |
+|---|---|---|---|---|---|---|
+| **EURUSD** | `2026-12-04` | 1.08202 | 1.08073 | 1.08167 | Above NY Open (Premium) | Swept Both (BSL + SSL) |
+| **GBPUSD** | `2026-12-04` | 1.29678 | 1.29545 | 1.29597 | Above NY Open (Premium) | Swept Both (BSL + SSL) |
+| **EURGBP** | `2026-12-04` | 0.83441 | 0.83379 | 0.83439 | Below NY Open (Discount) | Swept Both (BSL + SSL) |
+| **USDX** | `2026-12-04` | 105.163 | 105.041 | 105.068 | Below NY Open (Discount) | Swept Both (BSL + SSL) |
+| **GOLD** | `2026-12-04` | 3778.7 | 3697.1 | 3696.5 | Above NY Open (Premium) | Swept Both (BSL + SSL) |
+| **SILVER** | `2026-12-04` | 46.285 | 44.385 | 44.38 | Above NY Open (Premium) | Swept Both (BSL + SSL) |
+
+## 5. Unmitigated FVGs, OTE Zones & SMT Check
 - **EURUSD:** D1: BEAR [1.09324-1.09582] CE=1.09453 (11-27 00:00) ; BEAR [1.09266-1.09353] CE=1.09309 (11-30 00:00) | H4: BEAR [1.08778-1.09135] CE=1.08956 (12-01 12:00) ; BULL [1.0819-1.08284] CE=1.08237 (12-04 12:00) | H1: BEAR [1.08354-1.08378] CE=1.08366 (12-04 17:00) ; BEAR [1.08295-1.08319] CE=1.08307 (12-04 21:00) | M15: BEAR [1.08413-1.08425] CE=1.08419 (12-04 17:15) ; BEAR [1.08331-1.08389] CE=1.0836 (12-04 17:30) | 24H OTE Bear=[1.08348/1.08402/1.08456] | Bull=[1.08197/1.08143/1.08089]
 - **GBPUSD:** D1: BEAR [1.30953-1.30972] CE=1.30963 (11-27 00:00) ; BEAR [1.30923-1.30943] CE=1.30933 (11-30 00:00) | H4: BEAR [1.3029-1.30664] CE=1.30477 (12-01 12:00) ; BULL [1.2955-1.29894] CE=1.29722 (12-04 12:00) | H1: BEAR [1.29912-1.29919] CE=1.29916 (12-04 20:00) ; BEAR [1.29884-1.29897] CE=1.2989 (12-04 21:00) | M15: BULL [1.29544-1.2986] CE=1.29702 (12-04 13:30) ; BEAR [1.29965-1.30047] CE=1.30006 (12-04 17:30) | 24H OTE Bear=[1.29763/1.29841/1.2992] | Bull=[1.29542/1.29464/1.29385]
 - **EURGBP:** D1: BEAR [0.8396-0.84059] CE=0.8401 (10-19 23:00) ; BEAR [0.83594-0.83628] CE=0.83611 (11-27 00:00) | H4: BEAR [0.83406-0.83451] CE=0.83428 (12-04 12:00) | H1: BEAR [0.83485-0.83529] CE=0.83507 (12-04 10:00) ; BEAR [0.83473-0.83477] CE=0.83475 (12-04 11:00) | 24H OTE Bear=[0.83499/0.83525/0.8355] | Bull=[0.83426/0.834/0.83375]
@@ -66,7 +76,7 @@
 - **EURUSD vs GBPUSD (24H H1):** Highs `12-04 13:00` vs `12-04 17:00` (⚠️ SMT High Timing Split) | Lows `12-04 10:00` vs `12-04 10:00` (Synced Lows)
 - **EURUSD High vs USDX Low (24H H1):** EUR High `12-04 13:00` vs DXY Low `12-04 13:00`
 
-## 5. Weekly & Daily Levels (PWH/PWL & PDH/PDL)
+## 6. Weekly & Daily Levels (PWH/PWL & PDH/PDL)
 | Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |
 |---|---|---|---|---|---|---|---|
 | **EURUSD** | 1.10059 | 1.08844 | 1.08427 | 1.08086 | 1.08441 | 1.08589 | 1.07916 |
@@ -80,7 +90,7 @@
 | **US10Y** | 5.152 | 4.906 | 5.097 | 5.02 | 5.076 | 5.078 | 4.996 |
 | **IEF** | 92.49 | 91.29 | 90.59 | 90.31 | 90.39 | 91 | 90.68 |
 
-## 6. Daily Range (ADR 10)
+## 7. Daily Range (ADR 10)
 | Asset | Today Range | ADR10 | Consumed% |
 |---|---|---|---|
 | **EURUSD** | 67.3 pips | 58.9 pips | 114% |
@@ -96,7 +106,7 @@
 
 - **XAU/XAG Ratio:** `82.0263`
 
-## 7. H1 Correlation (60 Bars)
+## 8. H1 Correlation (60 Bars)
 | Asset | EURUSD | GBPUSD | EURGBP | USDX | VIX | GOLD | SILVER | US500 | US10Y | IEF |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **EURUSD** | 1.00 | 0.80 | 0.43 | -0.93 | 0.16 | 0.35 | 0.36 | 0.32 | 0.31 | -0.30 |
@@ -110,7 +120,7 @@
 | **US10Y** | 0.31 | -0.11 | 0.69 | -0.14 | -0.23 | -0.49 | -0.23 | 0.34 | 1.00 | -0.71 |
 | **IEF** | -0.30 | 0.02 | -0.49 | 0.15 | 0.15 | 0.47 | 0.12 | -0.52 | -0.71 | 1.00 |
 
-## 8. CFTC COT Positioning (Official API)
+## 9. CFTC COT Positioning (Official API)
 | Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |
 |---|---|---|---|---|---|
 | **EURUSD** | `2026-12-01` | -95,094 | +27,810 | +62,808 | 914,133 |
