@@ -281,6 +281,54 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
     }
 
 
+def compute_ict_sessions(df_m15: pd.DataFrame, dec: int) -> dict | None:
+    if df_m15 is None or df_m15.empty:
+        return None
+    sub = df_m15.copy()
+    sub["dt"] = pd.to_datetime(sub["time"])
+    last_day = sub["dt"].dt.date.iloc[-1]
+    day_df = sub[sub["dt"].dt.date == last_day]
+    if len(day_df) < 4:
+        # fallback to previous trading day if just opened
+        uniq_days = sorted(sub["dt"].dt.date.unique())
+        if len(uniq_days) >= 2:
+            last_day = uniq_days[-2]
+            day_df = sub[sub["dt"].dt.date == last_day]
+
+    asian = day_df[(day_df["dt"].dt.hour >= 0) & (day_df["dt"].dt.hour < 5)]
+    post_asian = day_df[day_df["dt"].dt.hour >= 5]
+    ny_open_bars = day_df[day_df["dt"].dt.hour == 5]
+
+    a_hi = float(asian["high"].max()) if not asian.empty else None
+    a_lo = float(asian["low"].min()) if not asian.empty else None
+    ny_open = float(ny_open_bars["open"].iloc[0]) if not ny_open_bars.empty else (float(post_asian["open"].iloc[0]) if not post_asian.empty else None)
+    last_c = float(day_df["close"].iloc[-1])
+
+    pos_ny = "N/A"
+    if ny_open is not None:
+        pos_ny = "Above NY Open (Premium)" if last_c > ny_open else ("Below NY Open (Discount)" if last_c < ny_open else "At NY Open")
+
+    sweep = "Inside Asian Range"
+    if a_hi is not None and a_lo is not None and not post_asian.empty:
+        sw_hi = float(post_asian["high"].max()) > a_hi
+        sw_lo = float(post_asian["low"].min()) < a_lo
+        if sw_hi and sw_lo:
+            sweep = "Swept Both (BSL + SSL)"
+        elif sw_hi:
+            sweep = "Swept Asian High (BSL)"
+        elif sw_lo:
+            sweep = "Swept Asian Low (SSL)"
+
+    return {
+        "day": str(last_day),
+        "a_hi": fmt_num(a_hi, dec),
+        "a_lo": fmt_num(a_lo, dec),
+        "ny_open": fmt_num(ny_open, dec),
+        "pos_ny": pos_ny,
+        "sweep": sweep,
+    }
+
+
 def detect_smt(collected: dict) -> list[str]:
     notes = []
     eur = collected.get("EURUSD", {}).get("H1")
@@ -361,7 +409,7 @@ def main():
         "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    lvl_rows, adr_rows, mtf_rows, fvg_lines, h1_series = [], [], [], [], {}
+    lvl_rows, adr_rows, mtf_rows, fvg_lines, sess_rows, h1_series = [], [], [], [], [], {}
     for a in ALL_SYMBOLS:
         tfs = collected.get(a, {})
         dec = ASSET_DECIMALS.get(a, 4)
@@ -379,6 +427,9 @@ def main():
         )
 
         if a in ("EURUSD", "GBPUSD", "EURGBP", "USDX", "GOLD", "SILVER"):
+            ict_s = compute_ict_sessions(tfs.get("M15"), dec)
+            if ict_s:
+                sess_rows.append(f"| **{a}** | `{ict_s['day']}` | {ict_s['a_hi']} | {ict_s['a_lo']} | {ict_s['ny_open']} | {ict_s['pos_ny']} | {ict_s['sweep']} |")
             parts = []
             for tf in ("D1", "H4", "H1", "M15"):
                 fvs = find_unmitigated_fvgs(tfs.get(tf), dec)
@@ -408,12 +459,14 @@ def main():
 
     if mtf_rows:
         lines += ["", "## 3. MTF Alignment, Wilder ADX(14) & Kaufman ER(20)", "| Asset | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|", *mtf_rows]
+    if sess_rows:
+        lines += ["", "## 4. ICT Session Liquidity (Asian Range 00-05 UTC & NY Midnight Open 05:00 UTC)", "| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |", "|---|---|---|---|---|---|---|", *sess_rows]
     if fvg_lines:
-        lines += ["", "## 4. Unmitigated FVGs, OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
+        lines += ["", "## 5. Unmitigated FVGs, OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
     if lvl_rows:
-        lines += ["", "## 5. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
+        lines += ["", "## 6. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
     if adr_rows:
-        lines += ["", "## 6. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
+        lines += ["", "## 7. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
 
     if "GOLD" in h1_series and "SILVER" in h1_series:
         g, s = float(h1_series["GOLD"].iloc[-1]), float(h1_series["SILVER"].iloc[-1])
@@ -423,17 +476,17 @@ def main():
     if len(h1_series) >= 2:
         corr = pd.DataFrame(h1_series).sort_index().pct_change(fill_method=None).tail(60).corr(min_periods=8).round(2)
         cols = list(corr.columns)
-        lines += ["", "## 7. H1 Correlation (60 Bars)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
+        lines += ["", "## 8. H1 Correlation (60 Bars)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
         for r in corr.index:
             lines.append(f"| **{r}** | " + " | ".join(f"{corr.loc[r, c]:.2f}" if pd.notna(corr.loc[r, c]) else "N/A" for c in cols) + " |")
 
     if cot_data:
-        lines += ["", "## 8. CFTC COT Positioning (Official API)", "| Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |", "|---|---|---|---|---|---|"]
+        lines += ["", "## 9. CFTC COT Positioning (Official API)", "| Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |", "|---|---|---|---|---|---|"]
         for sym, d in cot_data.items():
             lines.append(f"| **{sym}** | `{d['date']}` | {d['nc_net']:+,.0f} | {d['nc_delta']:+,.0f} | {d['c_net']:+,.0f} | {d['oi']:,.0f} |")
 
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 9. Raw OHLCV Candles (UTC)"]
+    raw_parts = [summary_md, "", "## 10. Raw OHLCV Candles (UTC)"]
     for a in ALL_SYMBOLS:
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["W1", "D1", "H4", "H1", "M15", "M5"]:
