@@ -2,6 +2,7 @@ import io
 import time
 import json
 import urllib.request
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 
@@ -129,64 +130,111 @@ def fetch_news() -> list:
     return events
 
 
+# ==========================================
+# 2. جلب تقارير COT عبر واجهة CFTC الرسمية (JSON API)
+# ==========================================
 def fetch_cot() -> dict:
-    headers = {"User-Agent": "Mozilla/5.0"}
-    urls = [
-        "https://www.cftc.gov/dea/newcot/deafut.txt",
-        "https://www.cftc.gov/dea/newcot/f_year.txt",
-    ]
-    dfs = []
-    for u in urls:
-        try:
-            req = urllib.request.Request(u, headers=headers)
-            with urllib.request.urlopen(req, timeout=10.0) as resp:
-                raw = resp.read().decode("utf-8", errors="ignore")
-            sep = "," if raw.count(",") >= raw.count("\t") else "\t"
-            dfs.append(pd.read_csv(io.StringIO(raw), sep=sep, low_memory=False))
-        except Exception:
-            continue
-
-    if not dfs:
-        return {}
-
-    df_all = pd.concat(dfs, ignore_index=True)
-    code_col = next((c for c in df_all.columns if "code" in c.lower() and "market" in c.lower()), None)
-    date_col = next((c for c in df_all.columns if "date" in c.lower() and ("yyyy" in c.lower() or "as_of" in c.lower())), None)
-    if not code_col or not date_col:
-        return {}
-
-    def find_col(cands):
-        for cand in cands:
-            for col in df_all.columns:
-                cl = col.strip().lower()
-                if cand.lower() in cl and (cand.lower().startswith("non") or "noncomm" not in cl):
-                    return col
-        return None
-
-    oi_c = find_col(["Open_Interest_All", "Open Interest (All)"])
-    ncl_c = find_col(["NonComm_Positions_Long_All", "Noncommercial Positions-Long (All)"])
-    ncs_c = find_col(["NonComm_Positions_Short_All", "Noncommercial Positions-Short (All)"])
-    cl_c = find_col(["Comm_Positions_Long_All", "Commercial Positions-Long (All)"])
-    cs_c = find_col(["Comm_Positions_Short_All", "Commercial Positions-Short (All)"])
-    if not all([oi_c, ncl_c, ncs_c, cl_c, cs_c]):
-        return {}
-
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    codes_in = ",".join(f"'{c}'" for c in COT_CODES.values())
+    params = urllib.parse.urlencode({
+        "$where": f"cftc_contract_market_code in ({codes_in})",
+        "$order": "report_date_as_yyyy_mm_dd DESC",
+        "$limit": 60,
+    })
+    url = f"https://publicreporting.cftc.gov/resource/6dca-aqww.json?{params}"
     out = {}
-    for sym, code in COT_CODES.items():
-        sub = df_all[df_all[code_col].astype(str).str.strip().str.zfill(6) == code.zfill(6)].copy()
-        if sub.empty:
-            continue
-        sub["dt"] = pd.to_datetime(sub[date_col], errors="coerce")
-        sub = sub.dropna(subset=["dt"]).sort_values("dt").drop_duplicates("dt")
-        if sub.empty:
-            continue
-        last, prev = sub.iloc[-1], (sub.iloc[-2] if len(sub) >= 2 else sub.iloc[-1])
-        nc_net = float(pd.to_numeric(last[ncl_c], errors="coerce") or 0) - float(pd.to_numeric(last[ncs_c], errors="coerce") or 0)
-        nc_prev = float(pd.to_numeric(prev[ncl_c], errors="coerce") or 0) - float(pd.to_numeric(prev[ncs_c], errors="coerce") or 0)
-        c_net = float(pd.to_numeric(last[cl_c], errors="coerce") or 0) - float(pd.to_numeric(last[cs_c], errors="coerce") or 0)
-        oi = float(pd.to_numeric(last[oi_c], errors="coerce") or 0)
-        out[sym] = {"date": str(last["dt"])[:10], "nc_net": nc_net, "nc_delta": nc_net - nc_prev, "c_net": c_net, "oi": oi}
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=12.0) as resp:
+            rows = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        by_code = {}
+        for r in rows:
+            code = str(r.get("cftc_contract_market_code", "")).strip().zfill(6)
+            by_code.setdefault(code, []).append(r)
+
+        for sym, code in COT_CODES.items():
+            items = by_code.get(code.zfill(6), [])
+            if not items:
+                continue
+            items.sort(key=lambda x: x.get("report_date_as_yyyy_mm_dd", ""))
+            last = items[-1]
+            prev = items[-2] if len(items) >= 2 else last
+            nc_net = float(last.get("noncomm_positions_long_all", 0) or 0) - float(last.get("noncomm_positions_short_all", 0) or 0)
+            nc_prev = float(prev.get("noncomm_positions_long_all", 0) or 0) - float(prev.get("noncomm_positions_short_all", 0) or 0)
+            c_net = float(last.get("comm_positions_long_all", 0) or 0) - float(last.get("comm_positions_short_all", 0) or 0)
+            oi = float(last.get("open_interest_all", 0) or 0)
+            out[sym] = {
+                "date": str(last.get("report_date_as_yyyy_mm_dd", ""))[:10],
+                "nc_net": nc_net, "nc_delta": nc_net - nc_prev, "c_net": c_net, "oi": oi,
+            }
+    except Exception:
+        pass
     return out
+
+
+# ==========================================
+# 3. الحسابات الكمية والهيكل المؤسسي (ADX / ER / FVG / OTE / SMT)
+# ==========================================
+def compute_adx(df: pd.DataFrame, period: int = 14) -> tuple[str, str, str]:
+    if df is None or len(df) < period * 2 + 2:
+        return "N/A", "N/A", "N/A"
+    h, l, c = df["high"].to_numpy(float), df["low"].to_numpy(float), df["close"].to_numpy(float)
+    up, dn = h[1:] - h[:-1], l[:-1] - l[1:]
+    pdm = np.where((up > dn) & (up > 0), up, 0.0)
+    mdm = np.where((dn > up) & (dn > 0), dn, 0.0)
+    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
+    atr, p, m = float(np.mean(tr[:period])), float(np.mean(pdm[:period])), float(np.mean(mdm[:period]))
+    dx_list = []
+    for i in range(period, len(tr)):
+        atr = (atr * (period - 1) + float(tr[i])) / period
+        p = (p * (period - 1) + float(pdm[i])) / period
+        m = (m * (period - 1) + float(mdm[i])) / period
+        pdi = 100.0 * p / atr if atr else 0.0
+        mdi = 100.0 * m / atr if atr else 0.0
+        dx = 100.0 * abs(pdi - mdi) / (pdi + mdi) if (pdi + mdi) else 0.0
+        dx_list.append((dx, pdi, mdi))
+    adx = float(np.mean([x[0] for x in dx_list[:period]]))
+    for x in dx_list[period:]:
+        adx = (adx * (period - 1) + x[0]) / period
+    return f"{adx:.1f}", f"{dx_list[-1][1]:.1f}", f"{dx_list[-1][2]:.1f}"
+
+
+def compute_er(df: pd.DataFrame, n: int = 20) -> str:
+    if df is None or len(df) <= n:
+        return "N/A"
+    c = df["close"].to_numpy(float)
+    tot = float(np.sum(np.abs(np.diff(c[-1 - n:]))))
+    return f"{abs(c[-1] - c[-1 - n]) / tot:.3f}" if tot > 0 else "0.000"
+
+
+def eval_trend(df: pd.DataFrame) -> str:
+    if df is None or len(df) < 25:
+        return "N/A"
+    c = df["close"].astype(float)
+    e20 = float(c.ewm(span=20, adjust=False).mean().iloc[-1])
+    e50 = float(c.ewm(span=50, adjust=False).mean().iloc[-1]) if len(df) >= 50 else e20
+    last_c = float(c.iloc[-1])
+    if last_c > e20 and last_c > e50:
+        return "BULL"
+    if last_c < e20 and last_c < e50:
+        return "BEAR"
+    return "NEUTRAL"
+
+
+def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 45) -> list[str]:
+    if df is None or len(df) < 5:
+        return []
+    sub = df.tail(last_n).reset_index(drop=True)
+    fvgs = []
+    for i in range(2, len(sub)):
+        h0, l0 = float(sub["high"].iloc[i - 2]), float(sub["low"].iloc[i - 2])
+        h2, l2 = float(sub["high"].iloc[i]), float(sub["low"].iloc[i])
+        t1 = str(sub["time"].iloc[i - 1])[5:16]
+        if l2 > h0 and float(sub["low"].iloc[i:].min()) > h0:
+            fvgs.append(f"BULL [{fmt_num(h0, dec)}-{fmt_num(l2, dec)}] CE={fmt_num((h0+l2)/2, dec)} ({t1})")
+        elif h2 < l0 and float(sub["high"].iloc[i:].max()) < l0:
+            fvgs.append(f"BEAR [{fmt_num(h2, dec)}-{fmt_num(l0, dec)}] CE={fmt_num((h2+l0)/2, dec)} ({t1})")
+    return fvgs[-2:]
 
 
 def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
@@ -233,11 +281,32 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
     }
 
 
+def detect_smt(collected: dict) -> list[str]:
+    notes = []
+    eur = collected.get("EURUSD", {}).get("H1")
+    gbp = collected.get("GBPUSD", {}).get("H1")
+    dxy = collected.get("USDX", {}).get("H1")
+    if eur is not None and gbp is not None and len(eur) >= 24 and len(gbp) >= 24:
+        e24, g24 = eur.tail(24), gbp.tail(24)
+        e_hi_t = str(e24.loc[e24["high"].idxmax(), "time"])[5:16]
+        g_hi_t = str(g24.loc[g24["high"].idxmax(), "time"])[5:16]
+        e_lo_t = str(e24.loc[e24["low"].idxmin(), "time"])[5:16]
+        g_lo_t = str(g24.loc[g24["low"].idxmin(), "time"])[5:16]
+        hi_flag = "⚠️ SMT High Timing Split" if e_hi_t != g_hi_t else "Synced Highs"
+        lo_flag = "⚠️ SMT Low Timing Split" if e_lo_t != g_lo_t else "Synced Lows"
+        notes.append(f"- **EURUSD vs GBPUSD (24H H1):** Highs `{e_hi_t}` vs `{g_hi_t}` ({hi_flag}) | Lows `{e_lo_t}` vs `{g_lo_t}` ({lo_flag})")
+    if eur is not None and dxy is not None and len(eur) >= 24 and len(dxy) >= 24:
+        e24, d24 = eur.tail(24), dxy.tail(24)
+        e_hi_t = str(e24.loc[e24["high"].idxmax(), "time"])[5:16]
+        d_lo_t = str(d24.loc[d24["low"].idxmin(), "time"])[5:16]
+        notes.append(f"- **EURUSD High vs USDX Low (24H H1):** EUR High `{e_hi_t}` vs DXY Low `{d_lo_t}`")
+    return notes
+
+
 def main():
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc + timedelta(hours=2)
 
-    # زيادة كمية البيانات وتضمين كافة الفريمات: W1 + D1 + H4 + H1 + M15 + M5
     specs = []
     for asset, sym in ALL_SYMBOLS.items():
         specs.extend([
@@ -292,7 +361,7 @@ def main():
         "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    lvl_rows, adr_rows, h1_series = [], [], {}
+    lvl_rows, adr_rows, mtf_rows, fvg_lines, h1_series = [], [], [], [], {}
     for a in ALL_SYMBOLS:
         tfs = collected.get(a, {})
         dec = ASSET_DECIMALS.get(a, 4)
@@ -303,8 +372,28 @@ def main():
         lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['ema200']} | {m['pos50']} |")
         h1_series[a] = pd.Series(ref["close"].to_numpy(dtype=np.float64), index=pd.to_datetime(ref["time"]).dt.floor("1h")).groupby(level=0).last()
 
-        d1 = tfs.get("D1")
-        w1 = tfs.get("W1")
+        adx_d, pdi_d, mdi_d = compute_adx(tfs.get("D1"))
+        er_h4 = compute_er(tfs.get("H4"))
+        mtf_rows.append(
+            f"| **{a}** | {eval_trend(tfs.get('W1'))} | {eval_trend(tfs.get('D1'))} | {eval_trend(tfs.get('H4'))} | {eval_trend(tfs.get('H1'))} | {adx_d} (+{pdi_d}/-{mdi_d}) | {er_h4} |"
+        )
+
+        if a in ("EURUSD", "GBPUSD", "EURGBP", "USDX", "GOLD", "SILVER"):
+            parts = []
+            for tf in ("D1", "H4", "H1", "M15"):
+                fvs = find_unmitigated_fvgs(tfs.get(tf), dec)
+                if fvs:
+                    parts.append(f"{tf}: " + " ; ".join(fvs))
+            if "H1" in tfs and len(tfs["H1"]) >= 24:
+                t24 = tfs["H1"].tail(24)
+                hi, lo = float(t24["high"].max()), float(t24["low"].min())
+                rng = hi - lo
+                if rng > 0:
+                    parts.append(f"24H OTE Bear=[{fmt_num(lo+0.62*rng, dec)}/{fmt_num(lo+0.705*rng, dec)}/{fmt_num(lo+0.79*rng, dec)}] | Bull=[{fmt_num(hi-0.62*rng, dec)}/{fmt_num(hi-0.705*rng, dec)}/{fmt_num(hi-0.79*rng, dec)}]")
+            if parts:
+                fvg_lines.append(f"- **{a}:** " + " | ".join(parts))
+
+        d1, w1 = tfs.get("D1"), tfs.get("W1")
         pwh = fmt_num(w1.iloc[-2]["high"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         pwl = fmt_num(w1.iloc[-2]["low"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         if d1 is not None and len(d1) >= 5:
@@ -317,10 +406,14 @@ def main():
             cons = (today_r / adr10 * 100.0) if adr10 > 0 else 0.0
             adr_rows.append(f"| **{a}** | {today_r:.1f} {unit} | {adr10:.1f} {unit} | {cons:.0f}% |")
 
+    if mtf_rows:
+        lines += ["", "## 3. MTF Alignment, Wilder ADX(14) & Kaufman ER(20)", "| Asset | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|", *mtf_rows]
+    if fvg_lines:
+        lines += ["", "## 4. Unmitigated FVGs, OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
     if lvl_rows:
-        lines += ["", "## 3. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
+        lines += ["", "## 5. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
     if adr_rows:
-        lines += ["", "## 4. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
+        lines += ["", "## 6. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
 
     if "GOLD" in h1_series and "SILVER" in h1_series:
         g, s = float(h1_series["GOLD"].iloc[-1]), float(h1_series["SILVER"].iloc[-1])
@@ -330,17 +423,17 @@ def main():
     if len(h1_series) >= 2:
         corr = pd.DataFrame(h1_series).sort_index().pct_change(fill_method=None).tail(60).corr(min_periods=8).round(2)
         cols = list(corr.columns)
-        lines += ["", "## 5. H1 Correlation (60 Bars)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
+        lines += ["", "## 7. H1 Correlation (60 Bars)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
         for r in corr.index:
             lines.append(f"| **{r}** | " + " | ".join(f"{corr.loc[r, c]:.2f}" if pd.notna(corr.loc[r, c]) else "N/A" for c in cols) + " |")
 
     if cot_data:
-        lines += ["", "## 6. CFTC COT Positioning", "| Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |", "|---|---|---|---|---|---|"]
+        lines += ["", "## 8. CFTC COT Positioning (Official API)", "| Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |", "|---|---|---|---|---|---|"]
         for sym, d in cot_data.items():
             lines.append(f"| **{sym}** | `{d['date']}` | {d['nc_net']:+,.0f} | {d['nc_delta']:+,.0f} | {d['c_net']:+,.0f} | {d['oi']:,.0f} |")
 
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 7. Raw OHLCV Candles (UTC)"]
+    raw_parts = [summary_md, "", "## 9. Raw OHLCV Candles (UTC)"]
     for a in ALL_SYMBOLS:
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["W1", "D1", "H4", "H1", "M15", "M5"]:
@@ -356,7 +449,7 @@ def main():
         f.write(summary_md)
     with open("latest.md", "w", encoding="utf-8") as f:
         f.write("\n".join(raw_parts))
-    print(f"Updated summary.md and latest.md at {now_utc.strftime('%Y-%m-%d %H:%M UTC')}")
+    print(f"Updated summary.md and latest.md at {now_utc.strftime('%Y-%m-%d %H:%M UTC')} (COT assets: {len(cot_data)})")
 
 
 if __name__ == "__main__":
