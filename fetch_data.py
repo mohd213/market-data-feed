@@ -11,7 +11,7 @@ import pandas as pd
 import yfinance as yf
 
 # ==========================================
-# 1. إعدادات الأصول والدقة
+# 1. إعدادات الأصول والدقة وعمق التحليل التاريخي
 # ==========================================
 ALL_SYMBOLS = {
     "EURUSD": "EURUSD=X",
@@ -42,6 +42,28 @@ COT_CODES = {
     "EURUSD": "099741", "GBPUSD": "096742", "GOLD": "088691",
     "SILVER": "084691", "USDX": "098662", "US500": "13874A",
     "VIX": "1170E1", "US10Y": "043602",
+}
+
+# عمق الحسابات الداخلية في بايثون (الكامل المطلوب)
+ANALYSIS_BARS = {
+    "MN1": 250,
+    "W1": 800,
+    "D1": 3500,
+    "H4": 3500,
+    "H1": 3500,
+    "M15": 3500,
+    "M5": 3500,
+}
+
+# عدد الشموع المطبوعة في مرفق latest.md للحفاظ على سرعة Gmail وقراءة Gemini الكاملة
+EXPORT_BARS = {
+    "MN1": 60,
+    "W1": 120,
+    "D1": 250,
+    "H4": 200,
+    "H1": 250,
+    "M15": 200,
+    "M5": 200,
 }
 
 
@@ -88,12 +110,12 @@ def resample_ohlcv(raw_df: pd.DataFrame, rule: str) -> pd.DataFrame:
 def fetch_yf(symbol: str, period: str, interval: str) -> pd.DataFrame | None:
     for attempt in range(2):
         try:
-            hist = yf.Ticker(symbol).history(period=period, interval=interval, timeout=10)
+            hist = yf.Ticker(symbol).history(period=period, interval=interval, timeout=15)
             if hist is not None and not hist.empty:
                 return hist
         except Exception:
             pass
-        time.sleep(0.4 * (attempt + 1))
+        time.sleep(0.5 * (attempt + 1))
     return None
 
 
@@ -108,7 +130,7 @@ def fetch_news() -> list:
     for url in urls:
         try:
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
+            with urllib.request.urlopen(req, timeout=6.0) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="ignore"))
             for ev in data:
                 imp = ev.get("impact", "")
@@ -173,7 +195,7 @@ def fetch_cot() -> dict:
 
 
 # ==========================================
-# 3. الحسابات الكمية والهيكل المؤسسي (ADX / ER / FVG / OTE / SMT)
+# 3. الحسابات الكمية والهيكل المؤسسي (ADX / ER / FVG / OTE / SMT / MSS)
 # ==========================================
 def compute_adx(df: pd.DataFrame, period: int = 14) -> tuple[str, str, str]:
     if df is None or len(df) < period * 2 + 2:
@@ -221,7 +243,7 @@ def eval_trend(df: pd.DataFrame) -> str:
     return "NEUTRAL"
 
 
-def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 45) -> list[str]:
+def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[str]:
     if df is None or len(df) < 5:
         return []
     sub = df.tail(last_n).reset_index(drop=True)
@@ -229,12 +251,42 @@ def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 45) -> list[
     for i in range(2, len(sub)):
         h0, l0 = float(sub["high"].iloc[i - 2]), float(sub["low"].iloc[i - 2])
         h2, l2 = float(sub["high"].iloc[i]), float(sub["low"].iloc[i])
-        t1 = str(sub["time"].iloc[i - 1])[5:16]
+        t1 = str(sub["time"].iloc[i - 1])[2:16]
         if l2 > h0 and float(sub["low"].iloc[i:].min()) > h0:
             fvgs.append(f"BULL [{fmt_num(h0, dec)}-{fmt_num(l2, dec)}] CE={fmt_num((h0+l2)/2, dec)} ({t1})")
         elif h2 < l0 and float(sub["high"].iloc[i:].max()) < l0:
             fvgs.append(f"BEAR [{fmt_num(h2, dec)}-{fmt_num(l0, dec)}] CE={fmt_num((h2+l0)/2, dec)} ({t1})")
     return fvgs[-2:]
+
+
+def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
+    """كشف تلقائي لإغلاق MSS/CISD على آخر 12 شمعة مغلقة (M15/M5)."""
+    if df is None or len(df) < 15:
+        return "N/A"
+    closed = df.iloc[:-1].tail(12).reset_index(drop=True)
+    last = closed.iloc[-1]
+    prev_window = closed.iloc[:-1]
+    swing_hi = float(prev_window["high"].max())
+    swing_lo = float(prev_window["low"].min())
+    last_c, last_o = float(last["close"]), float(last["open"])
+    body = abs(last_c - last_o)
+    avg_body = float((prev_window["close"] - prev_window["open"]).abs().mean())
+
+    # CISD: إغلاق جسم الشمعة الأخيرة تحت افتتاح آخر شمعة صاعدة أو فوق افتتاح آخر شمعة هابطة
+    up_bars = prev_window[prev_window["close"] > prev_window["open"]]
+    dn_bars = prev_window[prev_window["close"] < prev_window["open"]]
+    last_up_open = float(up_bars["open"].iloc[-1]) if not up_bars.empty else None
+    last_dn_open = float(dn_bars["open"].iloc[-1]) if not dn_bars.empty else None
+
+    if last_c < swing_lo and body >= avg_body * 0.8:
+        return f"🔴 BEAR MSS (< {fmt_num(swing_lo, dec)})"
+    if last_c > swing_hi and body >= avg_body * 0.8:
+        return f"🟢 BULL MSS (> {fmt_num(swing_hi, dec)})"
+    if last_up_open is not None and last_c < last_up_open and last_c < last_o:
+        return f"🟠 BEAR CISD (< {fmt_num(last_up_open, dec)})"
+    if last_dn_open is not None and last_c > last_dn_open and last_c > last_o:
+        return f"🟡🟢 BULL CISD (> {fmt_num(last_dn_open, dec)})"
+    return f"⚪ No Shift (Range {fmt_num(swing_lo, dec)}–{fmt_num(swing_hi, dec)})"
 
 
 def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
@@ -284,12 +336,11 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
 def compute_ict_sessions(df_m15: pd.DataFrame, dec: int) -> dict | None:
     if df_m15 is None or df_m15.empty:
         return None
-    sub = df_m15.copy()
+    sub = df_m15.tail(300).copy()
     sub["dt"] = pd.to_datetime(sub["time"])
     last_day = sub["dt"].dt.date.iloc[-1]
     day_df = sub[sub["dt"].dt.date == last_day]
     if len(day_df) < 4:
-        # fallback to previous trading day if just opened
         uniq_days = sorted(sub["dt"].dt.date.unique())
         if len(uniq_days) >= 2:
             last_day = uniq_days[-2]
@@ -358,11 +409,12 @@ def main():
     specs = []
     for asset, sym in ALL_SYMBOLS.items():
         specs.extend([
-            (asset, sym, "W1", "1wk", "10y", 300),
-            (asset, sym, "D1", "1d", "3y", 400),
-            (asset, sym, "H1", "1h", "365d", 350),
-            (asset, sym, "M15", "15m", "60d", 300),
-            (asset, sym, "M5", "5m", "30d", 300),
+            (asset, sym, "MN1", "1mo", "max", ANALYSIS_BARS["MN1"]),
+            (asset, sym, "W1", "1wk", "max", ANALYSIS_BARS["W1"]),
+            (asset, sym, "D1", "1d", "max", ANALYSIS_BARS["D1"]),
+            (asset, sym, "H1", "1h", "730d", ANALYSIS_BARS["H1"]),
+            (asset, sym, "M15", "15m", "60d", ANALYSIS_BARS["M15"]),
+            (asset, sym, "M5", "5m", "60d", ANALYSIS_BARS["M5"]),
         ])
 
     raw_store = {a: {} for a in ALL_SYMBOLS}
@@ -387,13 +439,21 @@ def main():
         for tf, (hist, cnt) in raw_store[a].items():
             frames[tf] = format_df(hist, a).tail(cnt)
         if "H1" in raw_store[a]:
-            frames["H4"] = format_df(resample_ohlcv(raw_store[a]["H1"][0], "4h"), a).tail(300)
+            frames["H4"] = format_df(resample_ohlcv(raw_store[a]["H1"][0], "4h"), a).tail(ANALYSIS_BARS["H4"])
         collected[a] = frames
+
+    # رصد عمق الشموع الفعلي لأصل المرجع EURUSD
+    eur_tfs = collected.get("EURUSD", {})
+    depth_str = ", ".join(
+        f"`{tf} ({len(eur_tfs[tf]) if tf in eur_tfs else 0}/{ANALYSIS_BARS[tf]})`"
+        for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]
+    )
 
     lines = [
         "# MASAD AI-READY MARKET FEED (UTC)",
         f"- **Updated:** `{now_utc.strftime('%Y-%m-%d %H:%M UTC')}` | `{now_local.strftime('%Y-%m-%d %H:%M GMT+2')}`",
-        "- **Timeframes Included:** `W1 (300)`, `D1 (400)`, `H4 (300)`, `H1 (350)`, `M15 (300)`, `M5 (300)`",
+        f"- **Deep Analysis Depth (EURUSD Ref):** {depth_str}",
+        "- **Raw Export per Asset (`latest.md`):** `MN1(60)`, `W1(120)`, `D1(250)`, `H4(200)`, `H1(250)`, `M15(200)`, `M5(200)`",
         "", "## 1. Upcoming Economic Calendar (High & Medium)",
     ]
     upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=2)][:22]
@@ -405,11 +465,11 @@ def main():
         lines.append("- No upcoming High/Medium events.")
 
     lines += [
-        "", "## 2. Quant Snapshot (H1 Ref)",
+        "", "## 2. Quant Snapshot (H1 Ref — Deep History EMA200)",
         "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    lvl_rows, adr_rows, mtf_rows, fvg_lines, sess_rows, h1_series = [], [], [], [], [], {}
+    lvl_rows, adr_rows, mtf_rows, fvg_lines, sess_rows, mss_rows, h1_series = [], [], [], [], [], [], {}
     for a in ALL_SYMBOLS:
         tfs = collected.get(a, {})
         dec = ASSET_DECIMALS.get(a, 4)
@@ -423,15 +483,18 @@ def main():
         adx_d, pdi_d, mdi_d = compute_adx(tfs.get("D1"))
         er_h4 = compute_er(tfs.get("H4"))
         mtf_rows.append(
-            f"| **{a}** | {eval_trend(tfs.get('W1'))} | {eval_trend(tfs.get('D1'))} | {eval_trend(tfs.get('H4'))} | {eval_trend(tfs.get('H1'))} | {adx_d} (+{pdi_d}/-{mdi_d}) | {er_h4} |"
+            f"| **{a}** | {eval_trend(tfs.get('MN1'))} | {eval_trend(tfs.get('W1'))} | {eval_trend(tfs.get('D1'))} | {eval_trend(tfs.get('H4'))} | {eval_trend(tfs.get('H1'))} | {adx_d} (+{pdi_d}/-{mdi_d}) | {er_h4} |"
         )
 
         if a in ("EURUSD", "GBPUSD", "EURGBP", "USDX", "GOLD", "SILVER"):
             ict_s = compute_ict_sessions(tfs.get("M15"), dec)
             if ict_s:
                 sess_rows.append(f"| **{a}** | `{ict_s['day']}` | {ict_s['a_hi']} | {ict_s['a_lo']} | {ict_s['ny_open']} | {ict_s['pos_ny']} | {ict_s['sweep']} |")
+            mss_rows.append(
+                f"| **{a}** | {detect_mss_cisd(tfs.get('M15'), dec)} | {detect_mss_cisd(tfs.get('M5'), dec)} |"
+            )
             parts = []
-            for tf in ("D1", "H4", "H1", "M15"):
+            for tf in ("MN1", "W1", "D1", "H4", "H1", "M15"):
                 fvs = find_unmitigated_fvgs(tfs.get(tf), dec)
                 if fvs:
                     parts.append(f"{tf}: " + " ; ".join(fvs))
@@ -444,12 +507,16 @@ def main():
             if parts:
                 fvg_lines.append(f"- **{a}:** " + " | ".join(parts))
 
-        d1, w1 = tfs.get("D1"), tfs.get("W1")
+        mn1, w1, d1 = tfs.get("MN1"), tfs.get("W1"), tfs.get("D1")
+        pmh = fmt_num(mn1.iloc[-2]["high"], dec) if (mn1 is not None and len(mn1) >= 2) else "N/A"
+        pml = fmt_num(mn1.iloc[-2]["low"], dec) if (mn1 is not None and len(mn1) >= 2) else "N/A"
         pwh = fmt_num(w1.iloc[-2]["high"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         pwl = fmt_num(w1.iloc[-2]["low"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         if d1 is not None and len(d1) >= 5:
             prev_d, curr_d = d1.iloc[-2], d1.iloc[-1]
-            lvl_rows.append(f"| **{a}** | {pwh} | {pwl} | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(prev_d['close'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} |")
+            lvl_rows.append(
+                f"| **{a}** | {pmh} | {pml} | {pwh} | {pwl} | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} |"
+            )
             mult, unit = PIP_MULTIPLIERS.get(a, (1, "pts"))
             rngs = (d1["high"] - d1["low"]) * mult
             adr10 = float(rngs.iloc[:-1].tail(10).mean())
@@ -458,13 +525,13 @@ def main():
             adr_rows.append(f"| **{a}** | {today_r:.1f} {unit} | {adr10:.1f} {unit} | {cons:.0f}% |")
 
     if mtf_rows:
-        lines += ["", "## 3. MTF Alignment, Wilder ADX(14) & Kaufman ER(20)", "| Asset | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|", *mtf_rows]
+        lines += ["", "## 3. MTF Alignment (MN1 to H1), Wilder ADX(14) & Kaufman ER(20)", "| Asset | MN1 | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|---|", *mtf_rows]
     if sess_rows:
         lines += ["", "## 4. ICT Session Liquidity (Asian Range 00-05 UTC & NY Midnight Open 05:00 UTC)", "| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |", "|---|---|---|---|---|---|---|", *sess_rows]
     if fvg_lines:
-        lines += ["", "## 5. Unmitigated FVGs, OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
+        lines += ["", "## 5. Unmitigated FVGs (MN1 to M15), OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
     if lvl_rows:
-        lines += ["", "## 6. Weekly & Daily Levels (PWH/PWL & PDH/PDL)", "| Asset | PWH | PWL | PDH | PDL | PDC | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|", *lvl_rows]
+        lines += ["", "## 6. Monthly, Weekly & Daily Levels (PMH/PML, PWH/PWL & PDH/PDL)", "| Asset | PMH | PML | PWH | PWL | PDH | PDL | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|---|", *lvl_rows]
     if adr_rows:
         lines += ["", "## 7. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
 
@@ -485,18 +552,21 @@ def main():
         for sym, d in cot_data.items():
             lines.append(f"| **{sym}** | `{d['date']}` | {d['nc_net']:+,.0f} | {d['nc_delta']:+,.0f} | {d['c_net']:+,.0f} | {d['oi']:,.0f} |")
 
+    if mss_rows:
+        lines += ["", "## 10. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
+
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 10. Raw OHLCV Candles (UTC)"]
+    raw_parts = [summary_md, "", "## 11. Raw OHLCV Candles (UTC — Clean Export Window)"]
     for a in ALL_SYMBOLS:
         dec = ASSET_DECIMALS.get(a, 4)
-        for tf in ["W1", "D1", "H4", "H1", "M15", "M5"]:
+        for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]:
             df = collected.get(a, {}).get(tf)
             if df is None or df.empty:
                 continue
-            out_df = df.copy()
+            out_df = df.tail(EXPORT_BARS[tf]).copy()
             for col in ["open", "high", "low", "close"]:
                 out_df[col] = out_df[col].map(lambda x: f"{x:.{dec}f}".rstrip("0").rstrip("."))
-            raw_parts.append(f"\n### {a}_{tf} ({len(out_df)} bars)\n```csv\n{out_df.to_csv(index=False).strip()}\n```")
+            raw_parts.append(f"\n### {a}_{tf} (exported {len(out_df)} of {len(df)} analyzed bars)\n```csv\n{out_df.to_csv(index=False).strip()}\n```")
 
     with open("summary.md", "w", encoding="utf-8") as f:
         f.write(summary_md)
