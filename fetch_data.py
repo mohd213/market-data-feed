@@ -11,30 +11,36 @@ import pandas as pd
 import yfinance as yf
 
 # ==========================================
-# 1. إعدادات الأصول وسلة العملات المترابطة وعمق التحليل
+# 1. إعدادات الأصول: التداول حصراً على الأزواج الرئيسية + المعادن
+#    (التقاطعات تُستخدم فقط لحساب مؤشرات العملات الـ 7 والترابط)
 # ==========================================
 ALL_SYMBOLS = {
-    # أزواج الفوركس الرئيسية والتقاطعية (مناسبة لحسابات $400+ ومرتبطة بسلة العملات)
+    # 1) الأزواج الرئيسية القابلة للتداول (سيولة عالية وحركة سريعة)
     "EURUSD": "EURUSD=X",
     "GBPUSD": "GBPUSD=X",
     "USDJPY": "JPY=X",
     "AUDUSD": "AUDUSD=X",
     "USDCAD": "USDCAD=X",
     "USDCHF": "USDCHF=X",
+    # 2) المعادن القابلة للتداول (عندما يتناسب اللوت مع سقف المخاطرة)
+    "GOLD": "GC=F",
+    "SILVER": "SI=F",
+    # 3) أزواج تقاطعية ومؤشرات مرجعية لحساب سلة العملات والترابط فقط (لا يُتداول عليها)
     "EURGBP": "EURGBP=X",
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "EURAUD": "EURAUD=X",
     "AUDJPY": "AUDJPY=X",
-    # المؤشرات والسيولة والسلع المرجعية
     "USDX": "DX-Y.NYB",
     "VIX": "^VIX",
-    "GOLD": "GC=F",
-    "SILVER": "SI=F",
     "US500": "^GSPC",
     "US10Y": "^TNX",
     "IEF": "IEF",
 }
+
+TRADEABLE_MAJORS = ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF")
+TRADEABLE_METALS = ("GOLD", "SILVER")
+TRADEABLE_ASSETS = TRADEABLE_MAJORS + TRADEABLE_METALS
 
 ASSET_DECIMALS = {
     "EURUSD": 5, "GBPUSD": 5, "AUDUSD": 5, "USDCAD": 5, "USDCHF": 5,
@@ -61,13 +67,10 @@ COT_CODES = {
     "US500": "13874A", "VIX": "1170E1", "US10Y": "043602",
 }
 
-ICT_TRACKED_ASSETS = (
-    "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF",
-    "EURGBP", "EURJPY", "GBPJPY", "EURAUD", "AUDJPY",
-    "USDX", "GOLD", "SILVER",
-)
+# الأصول التي يُحسب لها ICT Sessions + FVGs + MSS/CISD (الرئيسية + المعادن + USDX + EURGBP)
+ICT_TRACKED_ASSETS = TRADEABLE_ASSETS + ("USDX", "EURGBP")
 
-# تعريف أزواج السلة لحساب مؤشرات العملات (Base, Quote)
+# سلة الأزواج لحساب مؤشرات العملات الـ 7 الفردية (Base, Quote)
 PAIR_CURRENCY_MAP = {
     "EURUSD": ("EUR", "USD"),
     "GBPUSD": ("GBP", "USD"),
@@ -82,7 +85,6 @@ PAIR_CURRENCY_MAP = {
     "AUDJPY": ("AUD", "JPY"),
 }
 
-# عمق الحسابات الداخلية في بايثون (الكامل المطلوب)
 ANALYSIS_BARS = {
     "MN1": 250,
     "W1": 800,
@@ -93,7 +95,6 @@ ANALYSIS_BARS = {
     "M5": 3500,
 }
 
-# عدد الشموع المطبوعة في مرفق latest.md للحفاظ على سرعة Gmail مع 18 أصلاً
 EXPORT_BARS = {
     "MN1": 40,
     "W1": 80,
@@ -298,7 +299,6 @@ def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[
 
 
 def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
-    """كشف تلقائي لإغلاق MSS/CISD على آخر 12 شمعة مغلقة (M15/M5)."""
     if df is None or len(df) < 15:
         return "N/A"
     closed = df.iloc[:-1].tail(12).reset_index(drop=True)
@@ -419,11 +419,7 @@ def compute_ict_sessions(df_m15: pd.DataFrame, dec: int) -> dict | None:
 
 def detect_smt(collected: dict) -> list[str]:
     notes = []
-    pairs = [
-        ("EURUSD", "GBPUSD", "24H H1"),
-        ("EURUSD", "AUDUSD", "24H H1"),
-    ]
-    for p1, p2, label in pairs:
+    for p1, p2, label in [("EURUSD", "GBPUSD", "24H H1"), ("EURUSD", "AUDUSD", "24H H1"), ("GOLD", "SILVER", "24H H1")]:
         df1 = collected.get(p1, {}).get("H1")
         df2 = collected.get(p2, {}).get("H1")
         if df1 is not None and df2 is not None and len(df1) >= 24 and len(df2) >= 24:
@@ -445,11 +441,7 @@ def detect_smt(collected: dict) -> list[str]:
         notes.append(f"- **EURUSD High vs USDX Low (24H H1):** EUR High `{str(e24.loc[e24['high'].idxmax(), 'time'])[5:16]}` vs DXY Low `{str(d24.loc[d24['low'].idxmin(), 'time'])[5:16]}`")
     if usdjpy is not None and dxy is not None and len(usdjpy) >= 24 and len(dxy) >= 24:
         j24, d24 = usdjpy.tail(24), dxy.tail(24)
-        j_hi_t = str(j24.loc[j24["high"].idxmax(), "time"])[5:16]
-        d_hi_t = str(d24.loc[d24["high"].idxmax(), "time"])[5:16]
-        j_lo_t = str(j24.loc[j24["low"].idxmin(), "time"])[5:16]
-        d_lo_t = str(d24.loc[d24["low"].idxmin(), "time"])[5:16]
-        notes.append(f"- **USDJPY vs USDX (24H H1):** Highs `{j_hi_t}` vs `{d_hi_t}` | Lows `{j_lo_t}` vs `{d_lo_t}`")
+        notes.append(f"- **USDJPY vs USDX (24H H1):** Highs `{str(j24.loc[j24['high'].idxmax(), 'time'])[5:16]}` vs `{str(d24.loc[d24['high'].idxmax(), 'time'])[5:16]}` | Lows `{str(j24.loc[j24['low'].idxmin(), 'time'])[5:16]}` vs `{str(d24.loc[d24['low'].idxmin(), 'time'])[5:16]}`")
     if usdjpy is not None and us10y is not None and len(usdjpy) >= 24 and len(us10y) >= 24:
         j24, y24 = usdjpy.tail(24), us10y.tail(24)
         notes.append(f"- **USDJPY vs US10Y Yields (24H H1):** JPY High `{str(j24.loc[j24['high'].idxmax(), 'time'])[5:16]}` vs US10Y High `{str(y24.loc[y24['high'].idxmax(), 'time'])[5:16]}`")
@@ -457,13 +449,9 @@ def detect_smt(collected: dict) -> list[str]:
 
 
 # ==========================================
-# 4. محرك مؤشرات العملات المترابطة (Currency Strength Basket: USD, EUR, GBP, JPY, AUD, CAD, CHF)
+# 4. محرك مؤشرات العملات المترابطة (يُرشّح الأزواج الرئيسية + المعادن فقط للتداول)
 # ==========================================
 def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
-    """
-    يحسب مؤشر القوة النسبية (%) لكل عملة منفردة من سلة الأزواج المتوفرة
-    على فريمات M15 (4H)، H1 (24H)، H4 (5D)، D1 (20D) — تماماً كـ DXY لكل عملة!
-    """
     ccys = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF"]
     windows = [
         ("M15_4H", "M15", 16),
@@ -492,7 +480,6 @@ def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
         for key, _, _ in windows:
             vals = scores[key][c]
             row[key] = float(np.mean(vals)) if vals else 0.0
-        # درجة مركبة تعطي وزناً متوازناً للاتجاه اليومي واللحظي والأسبوعي
         row["COMPOSITE"] = 0.20 * row["M15_4H"] + 0.35 * row["H1_24H"] + 0.25 * row["H4_5D"] + 0.20 * row["D1_20D"]
         basket_avg[c] = row
 
@@ -519,17 +506,18 @@ def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
             f"| **{c} Index** | {r['M15_4H']:+.2f}% | {h1_v:+.2f}% | {h4_v:+.2f}% | {d1_v:+.2f}% | {bias} |"
         )
 
-    # استخراج أفضل أزواج التباين المباشرة القابلة للتداول (أقوى عملة ضد أضعف عملة)
+    # ترشيح أقوى الفرص حصراً من الأزواج الرئيسية الـ 6 (التقاطعات للمقارنة والتأكيد فقط)
     pair_opps = []
-    for pair, (base, quote) in PAIR_CURRENCY_MAP.items():
+    for pair in TRADEABLE_MAJORS:
+        base, quote = PAIR_CURRENCY_MAP[pair]
         diff_h1 = basket_avg[base]["H1_24H"] - basket_avg[quote]["H1_24H"]
         diff_comp = basket_avg[base]["COMPOSITE"] - basket_avg[quote]["COMPOSITE"]
-        direction = "BUY" if diff_h1 > 0 else "SELL"
-        pair_opps.append((abs(diff_h1) + abs(diff_comp), pair, direction, diff_h1, diff_comp, base, quote))
+        direction = "BUY" if diff_comp > 0 else "SELL"
+        pair_opps.append((abs(diff_comp) + 0.5 * abs(diff_h1), pair, direction, diff_h1, diff_comp, base, quote))
     pair_opps.sort(reverse=True)
 
-    opp_lines = ["", "**Top Intermarket Divergence Pairs (Strongest vs Weakest Currency):**"]
-    for _, pair, direction, dh1, dcomp, base, quote in pair_opps[:5]:
+    opp_lines = ["", "**Top Tradeable Majors Ranked by Currency Basket Divergence (Majors + Metals Only for Execution):**"]
+    for _, pair, direction, dh1, dcomp, base, quote in pair_opps[:4]:
         opp_lines.append(
             f"- **{direction} {pair}** (`{base}` {basket_avg[base]['H1_24H']:+.2f}% vs `{quote}` {basket_avg[quote]['H1_24H']:+.2f}% | 24H Spread `{dh1:+.2f}%` | Composite `{dcomp:+.2f}%`)"
         )
@@ -586,9 +574,9 @@ def main():
     lines = [
         "# MASAD AI-READY MARKET FEED (UTC)",
         f"- **Updated:** `{now_utc.strftime('%Y-%m-%d %H:%M UTC')}` | `{now_local.strftime('%Y-%m-%d %H:%M GMT+2')}`",
-        f"- **Tracked Assets:** `{len(ALL_SYMBOLS)}` (11 Correlated FX Pairs + USDX + VIX + GOLD + SILVER + US500 + US10Y + IEF)",
+        "- **Tradeable Universe (Execution):** `EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, GOLD, SILVER` (Top 2 Strongest Setups)",
+        "- **Reference Basket & Intermarket:** `EURGBP, EURJPY, GBPJPY, EURAUD, AUDJPY, USDX, VIX, US500, US10Y, IEF`",
         f"- **Deep Analysis Depth (EURUSD Ref):** {depth_str}",
-        f"- **Raw Export per Asset (`latest.md`):** `MN1({EXPORT_BARS['MN1']})`, `W1({EXPORT_BARS['W1']})`, `D1({EXPORT_BARS['D1']})`, `H4({EXPORT_BARS['H4']})`, `H1({EXPORT_BARS['H1']})`, `M15({EXPORT_BARS['M15']})`, `M5({EXPORT_BARS['M5']})`",
         "", "## 1. Upcoming Economic Calendar (High & Medium)",
     ]
     upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=2)][:25]
@@ -599,10 +587,9 @@ def main():
     else:
         lines.append("- No upcoming High/Medium events.")
 
-    # القسم الجديد: مصفوفة قوة العملات الفردية (مثل DXY لليورو والين والأسترالي والباوند والكندي والفرنك)
     basket_table, opp_lines = compute_currency_basket(collected)
     lines += [
-        "", "## 2. Currency Strength Basket & Intermarket Alignment (Individual Currency Indices)",
+        "", "## 2. Currency Strength Basket & Top Tradeable Majors (Individual Currency Indices)",
         *basket_table,
         *opp_lines,
     ]
@@ -670,7 +657,7 @@ def main():
     if mtf_rows:
         lines += ["", "## 4. MTF Alignment (MN1 to H1), Wilder ADX(14) & Kaufman ER(20)", "| Asset | MN1 | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|---|", *mtf_rows]
     if sess_rows:
-        lines += ["", "## 5. ICT Session Liquidity (Asian Range 00-05 UTC & NY Midnight Open 05:00 UTC)", "| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |", "|---|---|---|---|---|---|---|", *sess_rows]
+        lines += ["", "## 5. ICT Session Liquidity (Majors + Metals + USDX + EURGBP)", "| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |", "|---|---|---|---|---|---|---|", *sess_rows]
     if fvg_lines:
         lines += ["", "## 6. Unmitigated FVGs (MN1 to M15), OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
     if lvl_rows:
@@ -696,11 +683,11 @@ def main():
             lines.append(f"| **{sym}** | `{d['date']}` | {d['nc_net']:+,.0f} | {d['nc_delta']:+,.0f} | {d['c_net']:+,.0f} | {d['oi']:,.0f} |")
 
     if mss_rows:
-        lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
+        lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
 
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 12. Raw OHLCV Candles (UTC — Clean Export Window)"]
-    for a in ALL_SYMBOLS:
+    raw_parts = [summary_md, "", "## 12. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
+    for a in TRADEABLE_ASSETS + ("USDX",):
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]:
             df = collected.get(a, {}).get(tf)
