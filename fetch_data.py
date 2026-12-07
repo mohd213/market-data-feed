@@ -260,6 +260,61 @@ def compute_adx(df: pd.DataFrame, period: int = 14) -> tuple[str, str, str]:
     return f"{adx:.1f}", f"{dx_list[-1][1]:.1f}", f"{dx_list[-1][2]:.1f}"
 
 
+def compute_ttm_squeeze(df: pd.DataFrame, length: int = 20) -> str:
+    if df is None or len(df) < length + 5:
+        return "N/A"
+    sub = df.tail(length + 15).reset_index(drop=True)
+    h, l, c = sub["high"].astype(float), sub["low"].astype(float), sub["close"].astype(float)
+    sma = c.rolling(length).mean()
+    std = c.rolling(length).std(ddof=0)
+    bb_up, bb_lo = sma + 2.0 * std, sma - 2.0 * std
+
+    prev_c = c.shift(1)
+    tr = pd.concat([h - l, (h - prev_c).abs(), (l - prev_c).abs()], axis=1).max(axis=1)
+    atr20 = tr.rolling(length).mean()
+    kc_up, kc_lo = sma + 1.5 * atr20, sma - 1.5 * atr20
+
+    sqz = (bb_up < kc_up) & (bb_lo > kc_lo)
+    if len(sqz) < 5 or pd.isna(sqz.iloc[-1]):
+        return "N/A"
+
+    mid = (h.rolling(length).max() + l.rolling(length).min()) / 2.0
+    mom = c - (mid + sma) / 2.0
+    mom_dir = "BULL" if float(mom.iloc[-1]) >= 0 else "BEAR"
+
+    if bool(sqz.iloc[-1]):
+        cnt = 0
+        for v in reversed(sqz.tolist()):
+            if bool(v):
+                cnt += 1
+            else:
+                break
+        return f"🟡 SQZ ON ({cnt}b)"
+    if any(bool(sqz.iloc[-k]) for k in (2, 3, 4) if len(sqz) >= k):
+        return f"🔥 FIRED {mom_dir}"
+    return "⚪ Normal"
+
+
+def compute_atr_ratio(df: pd.DataFrame) -> str:
+    if df is None or len(df) < 25:
+        return "N/A"
+    h, l, c = df["high"].astype(float), df["low"].astype(float), df["close"].astype(float)
+    prev_c = c.shift(1)
+    tr = pd.concat([h - l, (h - prev_c).abs(), (l - prev_c).abs()], axis=1).max(axis=1).dropna()
+    if len(tr) < 20:
+        return "N/A"
+    atr5 = float(tr.tail(5).mean())
+    atr20 = float(tr.tail(20).mean())
+    if atr20 <= 0:
+        return "N/A"
+    ratio = atr5 / atr20
+    if ratio >= 1.15:
+        return f"{ratio:.2f} ⚡Fast"
+    if ratio <= 0.75:
+        return f"{ratio:.2f} 🐢Slow"
+    return f"{ratio:.2f} ⚖️Norm"
+
+
 def compute_er(df: pd.DataFrame, n: int = 20) -> str:
     if df is None or len(df) <= n:
         return "N/A"
@@ -299,16 +354,31 @@ def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[
 
 
 def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
-    if df is None or len(df) < 15:
+    if df is None or len(df) < 20:
         return "N/A"
-    closed = df.iloc[:-1].tail(12).reset_index(drop=True)
+    sub_atr = df.iloc[:-1].tail(25).reset_index(drop=True)
+    h_s, l_s, c_s = sub_atr["high"].astype(float), sub_atr["low"].astype(float), sub_atr["close"].astype(float)
+    prev_c = c_s.shift(1)
+    tr_s = pd.concat([h_s - l_s, (h_s - prev_c).abs(), (l_s - prev_c).abs()], axis=1).max(axis=1).dropna()
+    atr14 = float(tr_s.tail(14).mean()) if not tr_s.empty else 0.0
+
+    closed = sub_atr.tail(12).reset_index(drop=True)
     last = closed.iloc[-1]
     prev_window = closed.iloc[:-1]
     swing_hi = float(prev_window["high"].max())
     swing_lo = float(prev_window["low"].min())
     last_c, last_o = float(last["close"]), float(last["open"])
+    last_h, last_l = float(last["high"]), float(last["low"])
     body = abs(last_c - last_o)
+    bar_rng = max(last_h - last_l, 1e-12)
+    body_ratio = body / bar_rng
     avg_body = float((prev_window["close"] - prev_window["open"]).abs().mean())
+
+    disp_tag = ""
+    if atr14 > 0 and body_ratio >= 0.60 and body >= 1.2 * atr14:
+        disp_tag = " ⚡Disp"
+    elif body_ratio < 0.45:
+        disp_tag = " (Weak)"
 
     up_bars = prev_window[prev_window["close"] > prev_window["open"]]
     dn_bars = prev_window[prev_window["close"] < prev_window["open"]]
@@ -316,13 +386,13 @@ def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
     last_dn_open = float(dn_bars["open"].iloc[-1]) if not dn_bars.empty else None
 
     if last_c < swing_lo and body >= avg_body * 0.8:
-        return f"🔴 BEAR MSS (< {fmt_num(swing_lo, dec)})"
+        return f"🔴 BEAR MSS{disp_tag} (< {fmt_num(swing_lo, dec)})"
     if last_c > swing_hi and body >= avg_body * 0.8:
-        return f"🟢 BULL MSS (> {fmt_num(swing_hi, dec)})"
+        return f"🟢 BULL MSS{disp_tag} (> {fmt_num(swing_hi, dec)})"
     if last_up_open is not None and last_c < last_up_open and last_c < last_o:
-        return f"🟠 BEAR CISD (< {fmt_num(last_up_open, dec)})"
+        return f"🟠 BEAR CISD{disp_tag} (< {fmt_num(last_up_open, dec)})"
     if last_dn_open is not None and last_c > last_dn_open and last_c > last_o:
-        return f"🟡🟢 BULL CISD (> {fmt_num(last_dn_open, dec)})"
+        return f"🟡🟢 BULL CISD{disp_tag} (> {fmt_num(last_dn_open, dec)})"
     return f"⚪ No Shift (Range {fmt_num(swing_lo, dec)}–{fmt_num(swing_hi, dec)})"
 
 
@@ -360,13 +430,28 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
             v = a * float(x) + (1 - a) * v
         return fmt_num(v, dec)
 
+    ema20_s = ema(20)
+    ext_s = "N/A"
+    if atr_s != "N/A" and ema20_s != "N/A":
+        av_val = float(atr_s)
+        e20_val = float(ema20_s)
+        if av_val > 0:
+            ext = (last_c - e20_val) / av_val
+            if ext >= 1.8:
+                ext_s = f"{ext:+.2f}x ⚠️OB"
+            elif ext <= -1.8:
+                ext_s = f"{ext:+.2f}x ⚠️OS"
+            else:
+                ext_s = f"{ext:+.2f}x"
+
     sl = slice(max(0, n - 50), n)
     h50, l50 = float(np.max(h[sl])), float(np.min(l[sl]))
     pos50 = ((last_c - l50) / (h50 - l50) * 100.0) if h50 > l50 else 50.0
     return {
         "time": str(df["time"].iloc[-1])[:16], "close": fmt_num(last_c, dec), "chg": f"{chg:+.2f}%",
-        "rsi": rsi_s, "atr": atr_s, "ema20": ema(20), "ema50": ema(50), "ema200": ema(200),
-        "h50": fmt_num(h50, dec), "mid50": fmt_num((h50 + l50) / 2, dec), "l50": fmt_num(l50, dec), "pos50": f"{pos50:.1f}%",
+        "rsi": rsi_s, "atr": atr_s, "ema20": ema20_s, "ema50": ema(50), "ema200": ema(200),
+        "h50": fmt_num(h50, dec), "mid50": fmt_num((h50 + l50) / 2, dec), "l50": fmt_num(l50, dec),
+        "pos50": f"{pos50:.1f}%", "ext": ext_s,
     }
 
 
@@ -595,9 +680,9 @@ def main():
     ]
 
     lines += [
-        "", "## 3. Quant Snapshot (H1 Ref — Deep History EMA200)",
-        "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "", "## 3. Quant Snapshot (H1 Ref — Deep History EMA200 & Extension)",
+        "| Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% | Ext(ATR) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     lvl_rows, adr_rows, mtf_rows, fvg_lines, sess_rows, mss_rows, h1_series = [], [], [], [], [], [], {}
     for a in ALL_SYMBOLS:
@@ -607,13 +692,16 @@ def main():
         if ref is None or ref.empty:
             continue
         m = compute_metrics(ref, a)
-        lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['ema200']} | {m['pos50']} |")
+        lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['ema200']} | {m['pos50']} | {m['ext']} |")
         h1_series[a] = pd.Series(ref["close"].to_numpy(dtype=np.float64), index=pd.to_datetime(ref["time"]).dt.floor("1h")).groupby(level=0).last()
 
         adx_d, pdi_d, mdi_d = compute_adx(tfs.get("D1"))
         er_h4 = compute_er(tfs.get("H4"))
+        sqz_h1 = compute_ttm_squeeze(tfs.get("H1"))
+        sqz_m15 = compute_ttm_squeeze(tfs.get("M15"))
+        atr_rat_m15 = compute_atr_ratio(tfs.get("M15"))
         mtf_rows.append(
-            f"| **{a}** | {eval_trend(tfs.get('MN1'))} | {eval_trend(tfs.get('W1'))} | {eval_trend(tfs.get('D1'))} | {eval_trend(tfs.get('H4'))} | {eval_trend(tfs.get('H1'))} | {adx_d} (+{pdi_d}/-{mdi_d}) | {er_h4} |"
+            f"| **{a}** | {eval_trend(tfs.get('MN1'))} | {eval_trend(tfs.get('W1'))} | {eval_trend(tfs.get('D1'))} | {eval_trend(tfs.get('H4'))} | {eval_trend(tfs.get('H1'))} | {adx_d} (+{pdi_d}/-{mdi_d}) | {er_h4} | {sqz_h1} / {sqz_m15} | {atr_rat_m15} |"
         )
 
         if a in ICT_TRACKED_ASSETS:
@@ -655,7 +743,7 @@ def main():
             adr_rows.append(f"| **{a}** | {today_r:.1f} {unit} | {adr10:.1f} {unit} | {cons:.0f}% |")
 
     if mtf_rows:
-        lines += ["", "## 4. MTF Alignment (MN1 to H1), Wilder ADX(14) & Kaufman ER(20)", "| Asset | MN1 | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER |", "|---|---|---|---|---|---|---|---|", *mtf_rows]
+        lines += ["", "## 4. MTF Alignment, ADX(14), ER(20), TTM Squeeze & ATR Ratio", "| Asset | MN1 | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER | H1 / M15 Squeeze | M15 ATR Ratio |", "|---|---|---|---|---|---|---|---|---|---|", *mtf_rows]
     if sess_rows:
         lines += ["", "## 5. ICT Session Liquidity (Majors + Metals + USDX + EURGBP)", "| Asset | Session Day | Asian High | Asian Low | NY Open (05:00) | vs NY Open | Asian Liquidity Sweep |", "|---|---|---|---|---|---|---|", *sess_rows]
     if fvg_lines:
