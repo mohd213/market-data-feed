@@ -11,8 +11,8 @@ import pandas as pd
 import yfinance as yf
 
 # ==========================================
-# 1. إعدادات الأصول: التداول حصراً على الأزواج الرئيسية + المعادن
-#    (التقاطعات تُستخدم فقط لحساب مؤشرات العملات الـ 7 والترابط)
+# 1. إعدادات الأصول: التداول حصراً على الأزواج الرئيسية الـ 6 + المعادن (2)
+#    مصفوفة التقاطعات الكاملة (15 تقاطعاً = 21 زوجاً لسلة الـ 7 عملات) للتحليل والترابط فقط
 # ==========================================
 ALL_SYMBOLS = {
     # 1) الأزواج الرئيسية القابلة للتداول (سيولة عالية وحركة سريعة)
@@ -25,12 +25,23 @@ ALL_SYMBOLS = {
     # 2) المعادن القابلة للتداول (عندما يتناسب اللوت مع سقف المخاطرة)
     "GOLD": "GC=F",
     "SILVER": "SI=F",
-    # 3) أزواج تقاطعية ومؤشرات مرجعية لحساب سلة العملات والترابط فقط (لا يُتداول عليها)
+    # 3) جميع التقاطعات الـ 15 لسلة الـ 7 عملات (تحليل قوة العملات وSMT والترابط فقط — لا يُتداول عليها)
     "EURGBP": "EURGBP=X",
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "EURAUD": "EURAUD=X",
     "AUDJPY": "AUDJPY=X",
+    "EURCAD": "EURCAD=X",
+    "EURCHF": "EURCHF=X",
+    "GBPAUD": "GBPAUD=X",
+    "GBPCAD": "GBPCAD=X",
+    "GBPCHF": "GBPCHF=X",
+    "AUDCAD": "AUDCAD=X",
+    "AUDCHF": "AUDCHF=X",
+    "CADJPY": "CADJPY=X",
+    "CHFJPY": "CHFJPY=X",
+    "CADCHF": "CADCHF=X",
+    # 4) المؤشرات المرجعية والأسواق المرتبطة (Intermarket)
     "USDX": "DX-Y.NYB",
     "VIX": "^VIX",
     "US500": "^GSPC",
@@ -42,47 +53,84 @@ TRADEABLE_MAJORS = ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF")
 TRADEABLE_METALS = ("GOLD", "SILVER")
 TRADEABLE_ASSETS = TRADEABLE_MAJORS + TRADEABLE_METALS
 
+ANALYTICAL_CROSSES = (
+    "EURGBP", "EURJPY", "GBPJPY", "EURAUD", "AUDJPY",
+    "EURCAD", "EURCHF", "GBPAUD", "GBPCAD", "GBPCHF",
+    "AUDCAD", "AUDCHF", "CADJPY", "CHFJPY", "CADCHF",
+)
+
+INTERMARKET_ASSETS = ("USDX", "VIX", "US500", "US10Y", "IEF")
+
+# الأصول المعروضة في مصفوفة الارتباط H1 (لتبقى مقروءة ومركّزة على التنفيذ والمؤشرات)
+CORR_MATRIX_ASSETS = TRADEABLE_ASSETS + ("EURGBP", "EURJPY", "GBPJPY") + INTERMARKET_ASSETS
+
 ASSET_DECIMALS = {
     "EURUSD": 5, "GBPUSD": 5, "AUDUSD": 5, "USDCAD": 5, "USDCHF": 5,
-    "EURGBP": 5, "EURAUD": 5,
-    "USDJPY": 3, "EURJPY": 3, "GBPJPY": 3, "AUDJPY": 3,
+    "EURGBP": 5, "EURAUD": 5, "EURCAD": 5, "EURCHF": 5,
+    "GBPAUD": 5, "GBPCAD": 5, "GBPCHF": 5, "AUDCAD": 5, "AUDCHF": 5, "CADCHF": 5,
+    "USDJPY": 3, "EURJPY": 3, "GBPJPY": 3, "AUDJPY": 3, "CADJPY": 3, "CHFJPY": 3,
     "USDX": 3, "SILVER": 3, "US10Y": 3, "IEF": 3,
     "GOLD": 2, "US500": 2, "VIX": 2,
 }
 
 PIP_MULTIPLIERS = {
     "EURUSD": (10000, "pips"), "GBPUSD": (10000, "pips"), "AUDUSD": (10000, "pips"),
-    "USDCAD": (10000, "pips"), "USDCHF": (10000, "pips"), "EURGBP": (10000, "pips"),
-    "EURAUD": (10000, "pips"),
+    "USDCAD": (10000, "pips"), "USDCHF": (10000, "pips"),
+    "EURGBP": (10000, "pips"), "EURAUD": (10000, "pips"), "EURCAD": (10000, "pips"),
+    "EURCHF": (10000, "pips"), "GBPAUD": (10000, "pips"), "GBPCAD": (10000, "pips"),
+    "GBPCHF": (10000, "pips"), "AUDCAD": (10000, "pips"), "AUDCHF": (10000, "pips"),
+    "CADCHF": (10000, "pips"),
     "USDJPY": (100, "pips"), "EURJPY": (100, "pips"), "GBPJPY": (100, "pips"),
-    "AUDJPY": (100, "pips"),
+    "AUDJPY": (100, "pips"), "CADJPY": (100, "pips"), "CHFJPY": (100, "pips"),
     "GOLD": (10, "pips"), "SILVER": (100, "pips"), "USDX": (100, "pts"),
     "US500": (1, "pts"), "US10Y": (100, "bps"), "VIX": (1, "pts"), "IEF": (100, "pts"),
 }
 
+# أكواد عقود CFTC الرسمية (Legacy Futures Only)
+# ملاحظة: عقود JPY وCAD وCHF مسعّرة مقابل USD (أي عكس اتجاه USDJPY/USDCAD/USDCHF في الفوركس الفوري)
 COT_CODES = {
-    "EURUSD": "099741", "GBPUSD": "096742", "USDJPY": "097741",
-    "AUDUSD": "232741", "USDCAD": "090741", "USDCHF": "092741",
-    "GOLD": "088691", "SILVER": "084691", "USDX": "098662",
-    "US500": "13874A", "VIX": "1170E1", "US10Y": "043602",
+    "EURUSD": ("099741", False),
+    "GBPUSD": ("096742", False),
+    "USDJPY": ("097741", True),   # CME JPY Futures (inverse of USDJPY)
+    "AUDUSD": ("232741", False),
+    "USDCAD": ("090741", True),   # CME CAD Futures (inverse of USDCAD)
+    "USDCHF": ("092741", True),   # CME CHF Futures (inverse of USDCHF)
+    "GOLD":   ("088691", False),
+    "SILVER": ("084691", False),
+    "USDX":   ("098662", False),
+    "US500":  ("13874A", False),
+    "VIX":    ("1170E1", False),
+    "US10Y":  ("043602", False),
 }
 
 # الأصول التي يُحسب لها ICT Sessions + FVGs + MSS/CISD (الرئيسية + المعادن + USDX + EURGBP)
 ICT_TRACKED_ASSETS = TRADEABLE_ASSETS + ("USDX", "EURGBP")
 
-# سلة الأزواج لحساب مؤشرات العملات الـ 7 الفردية (Base, Quote)
+# سلة الـ 21 زوجاً الكاملة لحساب مؤشرات العملات الـ 7 الفردية بتماثل 100% (6 أزواج لكل عملة)
 PAIR_CURRENCY_MAP = {
+    # 6 Majors
     "EURUSD": ("EUR", "USD"),
     "GBPUSD": ("GBP", "USD"),
     "USDJPY": ("USD", "JPY"),
     "AUDUSD": ("AUD", "USD"),
     "USDCAD": ("USD", "CAD"),
     "USDCHF": ("USD", "CHF"),
+    # 15 Crosses
     "EURGBP": ("EUR", "GBP"),
     "EURJPY": ("EUR", "JPY"),
     "GBPJPY": ("GBP", "JPY"),
     "EURAUD": ("EUR", "AUD"),
     "AUDJPY": ("AUD", "JPY"),
+    "EURCAD": ("EUR", "CAD"),
+    "EURCHF": ("EUR", "CHF"),
+    "GBPAUD": ("GBP", "AUD"),
+    "GBPCAD": ("GBP", "CAD"),
+    "GBPCHF": ("GBP", "CHF"),
+    "AUDCAD": ("AUD", "CAD"),
+    "AUDCHF": ("AUD", "CHF"),
+    "CADJPY": ("CAD", "JPY"),
+    "CHFJPY": ("CHF", "JPY"),
+    "CADCHF": ("CAD", "CHF"),
 }
 
 ANALYSIS_BARS = {
@@ -110,6 +158,12 @@ def fmt_num(val, dec: int) -> str:
     if val is None or pd.isna(val):
         return "N/A"
     return f"{float(val):.{dec}f}".rstrip("0").rstrip(".")
+
+
+def fmt_k(val: float) -> str:
+    if abs(val) >= 1000:
+        return f"{val / 1000.0:+.1f}k"
+    return f"{val:+.0f}"
 
 
 def normalize_utc(df: pd.DataFrame) -> pd.DataFrame:
@@ -192,41 +246,124 @@ def fetch_news() -> list:
 
 
 # ==========================================
-# 2. جلب تقارير COT عبر واجهة CFTC الرسمية (JSON API)
+# 2. جلب تقارير COT التفصيلية عبر واجهة CFTC الرسمية (52 أسبوعاً + مؤشر COT + تدفق الصناديق والتجاريين)
 # ==========================================
+def _cot_percentile(series: list[float], current: float) -> float | None:
+    if len(series) < 4:
+        return None
+    lo, hi = min(series), max(series)
+    if hi <= lo:
+        return 50.0
+    return (current - lo) / (hi - lo) * 100.0
+
+
 def fetch_cot() -> dict:
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-    codes_in = ",".join(f"'{c}'" for c in COT_CODES.values())
+    codes_in = ",".join(f"'{code}'" for code, _ in COT_CODES.values())
     params = urllib.parse.urlencode({
         "$where": f"cftc_contract_market_code in ({codes_in})",
         "$order": "report_date_as_yyyy_mm_dd DESC",
-        "$limit": 100,
+        "$limit": 1000,  # ~83 أسبوعاً لكل عقد (يكفي لحساب مؤشر COT على 52 أسبوعاً بدقة)
     })
     url = f"https://publicreporting.cftc.gov/resource/6dca-aqww.json?{params}"
     out = {}
     try:
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=12.0) as resp:
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
             rows = json.loads(resp.read().decode("utf-8", errors="ignore"))
+
         by_code = {}
         for r in rows:
             code = str(r.get("cftc_contract_market_code", "")).strip().zfill(6)
             by_code.setdefault(code, []).append(r)
 
-        for sym, code in COT_CODES.items():
+        for sym, (code, is_inverse) in COT_CODES.items():
             items = by_code.get(code.zfill(6), [])
             if not items:
                 continue
             items.sort(key=lambda x: x.get("report_date_as_yyyy_mm_dd", ""))
-            last = items[-1]
-            prev = items[-2] if len(items) >= 2 else last
-            nc_net = float(last.get("noncomm_positions_long_all", 0) or 0) - float(last.get("noncomm_positions_short_all", 0) or 0)
-            nc_prev = float(prev.get("noncomm_positions_long_all", 0) or 0) - float(prev.get("noncomm_positions_short_all", 0) or 0)
-            c_net = float(last.get("comm_positions_long_all", 0) or 0) - float(last.get("comm_positions_short_all", 0) or 0)
+            # أخذ آخر 52 أسبوعاً لحساب النسبة المئوية التاريخية (COT Index)
+            hist52 = items[-52:]
+            last = hist52[-1]
+            prev = hist52[-2] if len(hist52) >= 2 else last
+
+            nc_l = float(last.get("noncomm_positions_long_all", 0) or 0)
+            nc_s = float(last.get("noncomm_positions_short_all", 0) or 0)
+            nc_l_prev = float(prev.get("noncomm_positions_long_all", 0) or 0)
+            nc_s_prev = float(prev.get("noncomm_positions_short_all", 0) or 0)
+            nc_net = nc_l - nc_s
+            nc_prev = nc_l_prev - nc_s_prev
+            nc_delta = nc_net - nc_prev
+            nc_dl = nc_l - nc_l_prev
+            nc_ds = nc_s - nc_s_prev
+            nc_long_pct = (nc_l / (nc_l + nc_s) * 100.0) if (nc_l + nc_s) > 0 else 50.0
+
+            c_l = float(last.get("comm_positions_long_all", 0) or 0)
+            c_s = float(last.get("comm_positions_short_all", 0) or 0)
+            c_l_prev = float(prev.get("comm_positions_long_all", 0) or 0)
+            c_s_prev = float(prev.get("comm_positions_short_all", 0) or 0)
+            c_net = c_l - c_s
+            c_delta = c_net - (c_l_prev - c_s_prev)
+
             oi = float(last.get("open_interest_all", 0) or 0)
+            oi_prev = float(prev.get("open_interest_all", 0) or 0)
+            oi_delta = oi - oi_prev
+
+            nc_hist = [
+                float(x.get("noncomm_positions_long_all", 0) or 0) - float(x.get("noncomm_positions_short_all", 0) or 0)
+                for x in hist52
+            ]
+            c_hist = [
+                float(x.get("comm_positions_long_all", 0) or 0) - float(x.get("comm_positions_short_all", 0) or 0)
+                for x in hist52
+            ]
+            nc_idx52 = _cot_percentile(nc_hist, nc_net)
+            c_idx52 = _cot_percentile(c_hist, c_net)
+
+            # تصنيف نوع التدفق الأسبوعي للصناديق (تراكم حقيقي مقابل تغطية مراكز)
+            if nc_delta > 0:
+                flow_type = "Fresh Longs" if nc_dl >= abs(nc_ds) else "Short Cover"
+            elif nc_delta < 0:
+                flow_type = "Fresh Shorts" if nc_ds >= abs(nc_dl) else "Long Liq"
+            else:
+                flow_type = "Flat"
+
+            # عكس الاتجاه فقط في إشارة السبوت لأزواج USDJPY / USDCAD / USDCHF (لأن عقود CME مسعّرة للعملة الأجنبية مقابل USD)
+            spot_delta = -nc_delta if is_inverse else nc_delta
+            spot_idx = (100.0 - nc_idx52) if (is_inverse and nc_idx52 is not None) else nc_idx52
+
+            if spot_idx is not None and spot_idx >= 80:
+                ext_tag = "🔥Crowded-BULL"
+            elif spot_idx is not None and spot_idx <= 20:
+                ext_tag = "❄️Crowded-BEAR"
+            else:
+                ext_tag = "Mid"
+
+            if spot_delta > 0:
+                spot_bias = f"🟢 Spot BULL ({flow_type})"
+            elif spot_delta < 0:
+                spot_bias = f"🔴 Spot BEAR ({flow_type})"
+            else:
+                spot_bias = "⚪ Flat"
+
             out[sym] = {
                 "date": str(last.get("report_date_as_yyyy_mm_dd", ""))[:10],
-                "nc_net": nc_net, "nc_delta": nc_net - nc_prev, "c_net": c_net, "oi": oi,
+                "is_inverse": is_inverse,
+                "nc_l": nc_l,
+                "nc_s": nc_s,
+                "nc_long_pct": nc_long_pct,
+                "nc_net": nc_net,
+                "nc_delta": nc_delta,
+                "nc_dl": nc_dl,
+                "nc_ds": nc_ds,
+                "c_net": c_net,
+                "c_delta": c_delta,
+                "oi": oi,
+                "oi_delta": oi_delta,
+                "nc_idx52": nc_idx52,
+                "c_idx52": c_idx52,
+                "ext_tag": ext_tag,
+                "spot_bias": spot_bias,
             }
     except Exception:
         pass
@@ -295,19 +432,25 @@ def compute_ttm_squeeze(df: pd.DataFrame, length: int = 20) -> str:
     return "⚪ Normal"
 
 
-def compute_atr_ratio(df: pd.DataFrame) -> str:
+def compute_atr_ratio_val(df: pd.DataFrame) -> float | None:
     if df is None or len(df) < 25:
-        return "N/A"
+        return None
     h, l, c = df["high"].astype(float), df["low"].astype(float), df["close"].astype(float)
     prev_c = c.shift(1)
     tr = pd.concat([h - l, (h - prev_c).abs(), (l - prev_c).abs()], axis=1).max(axis=1).dropna()
     if len(tr) < 20:
-        return "N/A"
+        return None
     atr5 = float(tr.tail(5).mean())
     atr20 = float(tr.tail(20).mean())
     if atr20 <= 0:
+        return None
+    return atr5 / atr20
+
+
+def compute_atr_ratio(df: pd.DataFrame) -> str:
+    ratio = compute_atr_ratio_val(df)
+    if ratio is None:
         return "N/A"
-    ratio = atr5 / atr20
     if ratio >= 1.15:
         return f"{ratio:.2f} ⚡Fast"
     if ratio <= 0.75:
@@ -315,12 +458,17 @@ def compute_atr_ratio(df: pd.DataFrame) -> str:
     return f"{ratio:.2f} ⚖️Norm"
 
 
-def compute_er(df: pd.DataFrame, n: int = 20) -> str:
+def compute_er_val(df: pd.DataFrame, n: int = 20) -> float | None:
     if df is None or len(df) <= n:
-        return "N/A"
+        return None
     c = df["close"].to_numpy(float)
     tot = float(np.sum(np.abs(np.diff(c[-1 - n:]))))
-    return f"{abs(c[-1] - c[-1 - n]) / tot:.3f}" if tot > 0 else "0.000"
+    return (abs(c[-1] - c[-1 - n]) / tot) if tot > 0 else 0.0
+
+
+def compute_er(df: pd.DataFrame, n: int = 20) -> str:
+    val = compute_er_val(df, n)
+    return f"{val:.3f}" if val is not None else "N/A"
 
 
 def eval_trend(df: pd.DataFrame) -> str:
@@ -337,7 +485,7 @@ def eval_trend(df: pd.DataFrame) -> str:
     return "NEUTRAL"
 
 
-def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[str]:
+def find_unmitigated_fvgs_raw(df: pd.DataFrame, last_n: int = 60) -> list[dict]:
     if df is None or len(df) < 5:
         return []
     sub = df.tail(last_n).reset_index(drop=True)
@@ -347,10 +495,36 @@ def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[
         h2, l2 = float(sub["high"].iloc[i]), float(sub["low"].iloc[i])
         t1 = str(sub["time"].iloc[i - 1])[2:16]
         if l2 > h0 and float(sub["low"].iloc[i:].min()) > h0:
-            fvgs.append(f"BULL [{fmt_num(h0, dec)}-{fmt_num(l2, dec)}] CE={fmt_num((h0+l2)/2, dec)} ({t1})")
+            fvgs.append({"dir": "BULL", "lo": h0, "hi": l2, "ce": (h0 + l2) / 2.0, "time": t1})
         elif h2 < l0 and float(sub["high"].iloc[i:].max()) < l0:
-            fvgs.append(f"BEAR [{fmt_num(h2, dec)}-{fmt_num(l0, dec)}] CE={fmt_num((h2+l0)/2, dec)} ({t1})")
+            fvgs.append({"dir": "BEAR", "lo": h2, "hi": l0, "ce": (h2 + l0) / 2.0, "time": t1})
     return fvgs[-2:]
+
+
+def find_unmitigated_fvgs(df: pd.DataFrame, dec: int, last_n: int = 60) -> list[str]:
+    fvgs = find_unmitigated_fvgs_raw(df, last_n)
+    return [
+        f"{f['dir']} [{fmt_num(f['lo'], dec)}-{fmt_num(f['hi'], dec)}] CE={fmt_num(f['ce'], dec)} ({f['time']})"
+        for f in fvgs
+    ]
+
+
+def nearest_htf_fvg_dist_atr(frames: dict, last_c: float, atr_h1: float) -> tuple[float | None, str]:
+    """يحسب المسافة بين السعر الحالي وأقرب فجوة H4 أو W1 غير مغلقة بوحدة H1 ATR."""
+    if atr_h1 <= 0:
+        return None, "No HTF FVG"
+    best_dist = None
+    best_label = "No HTF FVG"
+    for tf in ("H4", "W1"):
+        for f in find_unmitigated_fvgs_raw(frames.get(tf)):
+            if f["lo"] <= last_c <= f["hi"]:
+                dist = 0.0
+            else:
+                dist = min(abs(last_c - f["lo"]), abs(last_c - f["hi"])) / atr_h1
+            if best_dist is None or dist < best_dist:
+                best_dist = dist
+                best_label = f"{tf} {f['dir']} ({dist:.1f}x ATR)" if dist > 0 else f"INSIDE {tf} {f['dir']}"
+    return best_dist, best_label
 
 
 def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
@@ -415,11 +589,13 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
         rsi_s = "100.0" if al == 0 else f"{100 - 100 / (1 + ag / al):.1f}"
 
     atr_s = "N/A"
+    atr_val = 0.0
     if n >= 15:
         tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
         av = float(np.mean(tr[:14]))
         for i in range(14, len(tr)):
             av = (av * 13 + float(tr[i])) / 14
+        atr_val = av
         atr_s = fmt_num(av, dec)
 
     def ema(span):
@@ -432,26 +608,28 @@ def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
 
     ema20_s = ema(20)
     ext_s = "N/A"
+    ext_val = 0.0
     if atr_s != "N/A" and ema20_s != "N/A":
         av_val = float(atr_s)
         e20_val = float(ema20_s)
         if av_val > 0:
-            ext = (last_c - e20_val) / av_val
-            if ext >= 1.8:
-                ext_s = f"{ext:+.2f}x ⚠️OB"
-            elif ext <= -1.8:
-                ext_s = f"{ext:+.2f}x ⚠️OS"
+            ext_val = (last_c - e20_val) / av_val
+            if ext_val >= 1.8:
+                ext_s = f"{ext_val:+.2f}x ⚠️OB"
+            elif ext_val <= -1.8:
+                ext_s = f"{ext_val:+.2f}x ⚠️OS"
             else:
-                ext_s = f"{ext:+.2f}x"
+                ext_s = f"{ext_val:+.2f}x"
 
     sl = slice(max(0, n - 50), n)
     h50, l50 = float(np.max(h[sl])), float(np.min(l[sl]))
     pos50 = ((last_c - l50) / (h50 - l50) * 100.0) if h50 > l50 else 50.0
     return {
-        "time": str(df["time"].iloc[-1])[:16], "close": fmt_num(last_c, dec), "chg": f"{chg:+.2f}%",
-        "rsi": rsi_s, "atr": atr_s, "ema20": ema20_s, "ema50": ema(50), "ema200": ema(200),
+        "time": str(df["time"].iloc[-1])[:16], "close": fmt_num(last_c, dec), "close_val": last_c,
+        "chg": f"{chg:+.2f}%", "rsi": rsi_s, "atr": atr_s, "atr_val": atr_val,
+        "ema20": ema20_s, "ema50": ema(50), "ema200": ema(200),
         "h50": fmt_num(h50, dec), "mid50": fmt_num((h50 + l50) / 2, dec), "l50": fmt_num(l50, dec),
-        "pos50": f"{pos50:.1f}%", "ext": ext_s,
+        "pos50": f"{pos50:.1f}%", "ext": ext_s, "ext_val": ext_val,
     }
 
 
@@ -534,9 +712,9 @@ def detect_smt(collected: dict) -> list[str]:
 
 
 # ==========================================
-# 4. محرك مؤشرات العملات المترابطة (يُرشّح الأزواج الرئيسية + المعادن فقط للتداول)
+# 4. محرك مؤشرات العملات المترابطة الكامل (21 زوجاً) + خوارزمية الترتيب الجديدة (H4 ER + H4/W1 FVG + Event Risk)
 # ==========================================
-def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
+def compute_currency_basket(collected: dict, events: list, now_utc: datetime) -> tuple[list[str], list[str]]:
     ccys = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF"]
     windows = [
         ("M15_4H", "M15", 16),
@@ -566,13 +744,14 @@ def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
             vals = scores[key][c]
             row[key] = float(np.mean(vals)) if vals else 0.0
         row["COMPOSITE"] = 0.20 * row["M15_4H"] + 0.35 * row["H1_24H"] + 0.25 * row["H4_5D"] + 0.20 * row["D1_20D"]
+        row["N_PAIRS"] = len(scores["H1_24H"][c])
         basket_avg[c] = row
 
     ranked = sorted(ccys, key=lambda c: basket_avg[c]["H1_24H"], reverse=True)
 
     table_lines = [
-        "| Currency Index | M15 (4H) | H1 (24H) | H4 (5D) | D1 (20D) | Basket Bias |",
-        "|---|---|---|---|---|---|",
+        "| Currency Index | Pairs | M15 (4H) | H1 (24H) | H4 (5D) | D1 (20D) | Basket Bias |",
+        "|---|---|---|---|---|---|---|",
     ]
     for c in ranked:
         r = basket_avg[c]
@@ -588,24 +767,113 @@ def compute_currency_basket(collected: dict) -> tuple[list[str], list[str]]:
         else:
             bias = "⚪ Neutral"
         table_lines.append(
-            f"| **{c} Index** | {r['M15_4H']:+.2f}% | {h1_v:+.2f}% | {h4_v:+.2f}% | {d1_v:+.2f}% | {bias} |"
+            f"| **{c} Index** | {r['N_PAIRS']}/6 | {r['M15_4H']:+.2f}% | {h1_v:+.2f}% | {h4_v:+.2f}% | {d1_v:+.2f}% | {bias} |"
         )
 
-    # ترشيح أقوى الفرص حصراً من الأزواج الرئيسية الـ 6 (التقاطعات للمقارنة والتأكيد فقط)
+    # تحديد العملات التي عليها أخبار حمراء عالية التأثير خلال الـ 24 ساعة القادمة
+    red_24h_ccys = {
+        e["currency"]
+        for e in events
+        if e["impact"] == "High" and timedelta(0) <= (e["dt_utc"] - now_utc) <= timedelta(hours=24)
+    }
+
+    # الخوارزمية الجديدة لترتيب الأزواج الرئيسية الـ 6:
+    # أولوية كفاءة الاتجاه (H4 ER >= 0.20) + القرب من H4/W1 FVG + نشاط السيولة + استبعاد التذبذب والأحداث القريبة
     pair_opps = []
     for pair in TRADEABLE_MAJORS:
         base, quote = PAIR_CURRENCY_MAP[pair]
+        frames = collected.get(pair, {})
         diff_h1 = basket_avg[base]["H1_24H"] - basket_avg[quote]["H1_24H"]
         diff_comp = basket_avg[base]["COMPOSITE"] - basket_avg[quote]["COMPOSITE"]
-        direction = "BUY" if diff_comp > 0 else "SELL"
-        pair_opps.append((abs(diff_comp) + 0.5 * abs(diff_h1), pair, direction, diff_h1, diff_comp, base, quote))
+        direction = "BUY" if (0.6 * diff_h1 + 0.4 * diff_comp) >= 0 else "SELL"
+
+        er_h4 = compute_er_val(frames.get("H4")) or 0.0
+        atr_rat = compute_atr_ratio_val(frames.get("M15")) or 1.0
+        sqz_m15 = compute_ttm_squeeze(frames.get("M15"))
+
+        ref_h1 = frames.get("H1")
+        m_h1 = compute_metrics(ref_h1, pair) if (ref_h1 is not None and not ref_h1.empty) else None
+        last_c = m_h1["close_val"] if m_h1 else 0.0
+        atr_h1 = m_h1["atr_val"] if m_h1 else 0.0
+        ext_val = abs(m_h1["ext_val"]) if m_h1 else 0.0
+
+        fvg_dist, fvg_label = nearest_htf_fvg_dist_atr(frames, last_c, atr_h1)
+
+        d1 = frames.get("D1")
+        adr_cons = 50.0
+        if d1 is not None and len(d1) >= 12:
+            mult, _ = PIP_MULTIPLIERS.get(pair, (1, "pts"))
+            rngs = (d1["high"] - d1["low"]) * mult
+            adr10 = float(rngs.iloc[:-1].tail(10).mean())
+            adr_cons = (float(rngs.iloc[-1]) / adr10 * 100.0) if adr10 > 0 else 50.0
+
+        # نقاط الخوارزمية الجديدة (0–100 تقريباً)
+        score = 0.0
+        # 1) كفاءة الاتجاه H4 ER (الأولوية الأولى)
+        if er_h4 >= 0.25:
+            score += 35.0
+        elif er_h4 >= 0.20:
+            score += 25.0
+        elif er_h4 < 0.12:
+            score -= 20.0
+        else:
+            score += 5.0
+
+        # 2) القرب من مناطق H4/W1 FVG المؤسسية (الأولوية الثانية)
+        if fvg_dist is not None:
+            if fvg_dist <= 0.5:
+                score += 25.0
+            elif fvg_dist <= 1.5:
+                score += 18.0
+            elif fvg_dist <= 3.0:
+                score += 8.0
+
+        # 3) نشاط السيولة وتجنب التذبذب والتشبع
+        if atr_rat >= 1.15 or "🔥 FIRED" in sqz_m15:
+            score += 15.0
+        elif atr_rat <= 0.75:
+            score -= 18.0
+
+        if ext_val >= 1.8:
+            score -= 15.0
+        if adr_cons > 70.0:
+            score -= 15.0
+
+        # 4) قوة سلة العملات (عامل داعم لا مهيمن)
+        score += min(20.0, (abs(diff_h1) * 18.0 + abs(diff_comp) * 8.0))
+
+        # 5) عقوبة مخاطر الأخبار الحمراء للعملة غير الدولار (مثل SNB/BOC/ECB) أو تنبيه عام
+        news_flags = []
+        if base in red_24h_ccys and base != "USD":
+            score -= 12.0
+            news_flags.append(f"⚠️{base} RedNews<24h")
+        if quote in red_24h_ccys and quote != "USD":
+            score -= 12.0
+            news_flags.append(f"⚠️{quote} RedNews<24h")
+        if "USD" in red_24h_ccys:
+            news_flags.append("⚠️USD RedNews<24h")
+
+        tags = [
+            f"Score `{score:.0f}`",
+            f"H4 ER `{er_h4:.3f}`",
+            f"HTF FVG `{fvg_label}`",
+            f"M15 ATR `{atr_rat:.2f}`",
+            f"ADR `{adr_cons:.0f}%`",
+            f"24H Spread `{diff_h1:+.2f}%`",
+        ]
+        if news_flags:
+            tags.append(" ".join(news_flags))
+
+        pair_opps.append((score, pair, direction, tags))
+
     pair_opps.sort(reverse=True)
 
-    opp_lines = ["", "**Top Tradeable Majors Ranked by Currency Basket Divergence (Majors + Metals Only for Execution):**"]
-    for _, pair, direction, dh1, dcomp, base, quote in pair_opps[:4]:
-        opp_lines.append(
-            f"- **{direction} {pair}** (`{base}` {basket_avg[base]['H1_24H']:+.2f}% vs `{quote}` {basket_avg[quote]['H1_24H']:+.2f}% | 24H Spread `{dh1:+.2f}%` | Composite `{dcomp:+.2f}%`)"
-        )
+    opp_lines = [
+        "",
+        "**Top Tradeable Majors Ranked by Upgraded Algorithm (H4 ER >= 0.20 + H4/W1 FVG Proximity + Liquidity + Event Filter):**",
+    ]
+    for _, pair, direction, tags in pair_opps[:4]:
+        opp_lines.append(f"- **{direction} {pair}** — " + " | ".join(tags))
 
     return table_lines, opp_lines
 
@@ -626,7 +894,7 @@ def main():
         ])
 
     raw_store = {a: {} for a in ALL_SYMBOLS}
-    with ThreadPoolExecutor(max_workers=16) as ex:
+    with ThreadPoolExecutor(max_workers=24) as ex:
         news_fut = ex.submit(fetch_news)
         cot_fut = ex.submit(fetch_cot)
         futs = {ex.submit(fetch_yf, s, p, iv): (a, tf, cnt) for a, s, tf, iv, p, cnt in specs}
@@ -660,7 +928,8 @@ def main():
         "# MASAD AI-READY MARKET FEED (UTC)",
         f"- **Updated:** `{now_utc.strftime('%Y-%m-%d %H:%M UTC')}` | `{now_local.strftime('%Y-%m-%d %H:%M GMT+2')}`",
         "- **Tradeable Universe (Execution):** `EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, GOLD, SILVER` (Top 2 Strongest Setups)",
-        "- **Reference Basket & Intermarket:** `EURGBP, EURJPY, GBPJPY, EURAUD, AUDJPY, USDX, VIX, US500, US10Y, IEF`",
+        "- **Full 15 Analytical Crosses (21-Pair 7-CCY Basket):** `" + ", ".join(ANALYTICAL_CROSSES) + "`",
+        "- **Intermarket Reference:** `" + ", ".join(INTERMARKET_ASSETS) + "`",
         f"- **Deep Analysis Depth (EURUSD Ref):** {depth_str}",
         "", "## 1. Upcoming Economic Calendar (High & Medium)",
     ]
@@ -672,9 +941,9 @@ def main():
     else:
         lines.append("- No upcoming High/Medium events.")
 
-    basket_table, opp_lines = compute_currency_basket(collected)
+    basket_table, opp_lines = compute_currency_basket(collected, events, now_utc)
     lines += [
-        "", "## 2. Currency Strength Basket & Top Tradeable Majors (Individual Currency Indices)",
+        "", "## 2. Full 7-Currency Strength Basket (21 Pairs) & Upgraded Top Majors",
         *basket_table,
         *opp_lines,
     ]
@@ -693,7 +962,8 @@ def main():
             continue
         m = compute_metrics(ref, a)
         lines.append(f"| **{a}** | `{m['time']}` | {m['close']} | {m['chg']} | {m['rsi']} | {m['atr']} | {m['ema20']} | {m['ema50']} | {m['ema200']} | {m['pos50']} | {m['ext']} |")
-        h1_series[a] = pd.Series(ref["close"].to_numpy(dtype=np.float64), index=pd.to_datetime(ref["time"]).dt.floor("1h")).groupby(level=0).last()
+        if a in CORR_MATRIX_ASSETS:
+            h1_series[a] = pd.Series(ref["close"].to_numpy(dtype=np.float64), index=pd.to_datetime(ref["time"]).dt.floor("1h")).groupby(level=0).last()
 
         adx_d, pdi_d, mdi_d = compute_adx(tfs.get("D1"))
         er_h4 = compute_er(tfs.get("H4"))
@@ -731,9 +1001,16 @@ def main():
         pwh = fmt_num(w1.iloc[-2]["high"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         pwl = fmt_num(w1.iloc[-2]["low"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         if d1 is not None and len(d1) >= 5:
-            prev_d, curr_d = d1.iloc[-2], d1.iloc[-1]
+            prev_d, curr_d, prior_d = d1.iloc[-2], d1.iloc[-1], d1.iloc[-3]
+            # التحيز اليومي الميكانيكي لمدرسة ZAIN ZAKI ICT (إغلاق جسم شمعة الأمس فوق/تحت قمة/قاع ما قبل الأمس)
+            if float(prev_d["close"]) > float(prior_d["high"]):
+                d1_bias = "🟢 Body>PrevH"
+            elif float(prev_d["close"]) < float(prior_d["low"]):
+                d1_bias = "🔴 Body<PrevL"
+            else:
+                d1_bias = "⚪ Inside/Wick"
             lvl_rows.append(
-                f"| **{a}** | {pmh} | {pml} | {pwh} | {pwl} | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} |"
+                f"| **{a}** | {pmh} | {pml} | {pwh} | {pwl} | {fmt_num(prev_d['high'], dec)} | {fmt_num(prev_d['low'], dec)} | {fmt_num(curr_d['high'], dec)} | {fmt_num(curr_d['low'], dec)} | {d1_bias} |"
             )
             mult, unit = PIP_MULTIPLIERS.get(a, (1, "pts"))
             rngs = (d1["high"] - d1["low"]) * mult
@@ -749,7 +1026,7 @@ def main():
     if fvg_lines:
         lines += ["", "## 6. Unmitigated FVGs (MN1 to M15), OTE Zones & SMT Check", *fvg_lines, *detect_smt(collected)]
     if lvl_rows:
-        lines += ["", "## 7. Monthly, Weekly & Daily Levels (PMH/PML, PWH/PWL & PDH/PDL)", "| Asset | PMH | PML | PWH | PWL | PDH | PDL | Curr H | Curr L |", "|---|---|---|---|---|---|---|---|---|", *lvl_rows]
+        lines += ["", "## 7. Monthly, Weekly & Daily Levels (PMH/PML, PWH/PWL, PDH/PDL & ZAIN ZAKI D1 Bias)", "| Asset | PMH | PML | PWH | PWL | PDH | PDL | Curr H | Curr L | Prev D1 Bias |", "|---|---|---|---|---|---|---|---|---|---|", *lvl_rows]
     if adr_rows:
         lines += ["", "## 8. Daily Range (ADR 10)", "| Asset | Today Range | ADR10 | Consumed% |", "|---|---|---|---|", *adr_rows]
 
@@ -761,14 +1038,28 @@ def main():
     if len(h1_series) >= 2:
         corr = pd.DataFrame(h1_series).sort_index().pct_change(fill_method=None).tail(60).corr(min_periods=8).round(2)
         cols = list(corr.columns)
-        lines += ["", "## 9. H1 Correlation (60 Bars)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
+        lines += ["", "## 9. H1 Correlation (60 Bars — Tradeable + Core Crosses & Intermarket)", "| Asset | " + " | ".join(cols) + " |", "|---|" + "|".join(["---"] * len(cols)) + "|"]
         for r in corr.index:
             lines.append(f"| **{r}** | " + " | ".join(f"{corr.loc[r, c]:.2f}" if pd.notna(corr.loc[r, c]) else "N/A" for c in cols) + " |")
 
     if cot_data:
-        lines += ["", "## 10. CFTC COT Positioning (Official API)", "| Asset | Date | Non-Comm Net | Weekly Δ | Comm Net | Open Interest |", "|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "## 10. Detailed CFTC COT Institutional Positioning (52W Index, Long/Short Flow & Spot Bias)",
+            "> Note: CME `USDJPY`/`USDCAD`/`USDCHF` futures are quoted as `FX/USD` (inverse of FX spot); `Spot Bias` & `52W Extreme` below are already spot-adjusted.",
+            "| Asset | Date | Non-Comm L/S (%L) | Non-Comm Net (Δ / ΔL, ΔS) | 52W NC Idx | Comm Net (Δ) | 52W Comm Idx | OI (Δ) | Spot Bias & Extreme |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
         for sym, d in cot_data.items():
-            lines.append(f"| **{sym}** | `{d['date']}` | {d['nc_net']:+,.0f} | {d['nc_delta']:+,.0f} | {d['c_net']:+,.0f} | {d['oi']:,.0f} |")
+            ls_str = f"{d['nc_l']/1000:.1f}k / {d['nc_s']/1000:.1f}k ({d['nc_long_pct']:.0f}%L)"
+            net_str = f"{d['nc_net']:+,.0f} ({d['nc_delta']:+,.0f} | {fmt_k(d['nc_dl'])}L,{fmt_k(d['nc_ds'])}S)"
+            nc_idx_s = f"{d['nc_idx52']:.0f}%" if d["nc_idx52"] is not None else "N/A"
+            c_str = f"{d['c_net']:+,.0f} ({d['c_delta']:+,.0f})"
+            c_idx_s = f"{d['c_idx52']:.0f}%" if d["c_idx52"] is not None else "N/A"
+            oi_str = f"{d['oi']:,.0f} ({d['oi_delta']:+,.0f})"
+            lines.append(
+                f"| **{sym}** | `{d['date']}` | {ls_str} | {net_str} | {nc_idx_s} | {c_str} | {c_idx_s} | {oi_str} | {d['spot_bias']} / {d['ext_tag']} |"
+            )
 
     if mss_rows:
         lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
@@ -790,7 +1081,7 @@ def main():
         f.write(summary_md)
     with open("latest.md", "w", encoding="utf-8") as f:
         f.write("\n".join(raw_parts))
-    print(f"Updated summary.md and latest.md at {now_utc.strftime('%Y-%m-%d %H:%M UTC')} (COT assets: {len(cot_data)})")
+    print(f"Updated summary.md and latest.md at {now_utc.strftime('%Y-%m-%d %H:%M UTC')} (Assets: {len(ALL_SYMBOLS)}, COT: {len(cot_data)})")
 
 
 if __name__ == "__main__":
