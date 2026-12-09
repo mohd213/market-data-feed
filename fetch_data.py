@@ -712,8 +712,44 @@ def detect_smt(collected: dict) -> list[str]:
 
 
 # ==========================================
-# 4. محرك مؤشرات العملات المترابطة الكامل (21 زوجاً) + خوارزمية الترتيب الجديدة (H4 ER + H4/W1 FVG + Event Risk)
+# 4. محرك مؤشرات العملات المترابطة الكامل (21 زوجاً)
+#    + الخوارزمية الهجينة المدمجة (3 في 1):
+#      [A1] كفاءة الاتجاه H4 ER + القرب من H4/W1 FVG
+#      [A2] الزخم النسبي متعدد الأطر (M15/H1/H4) + انفجار السيولة (ATR/TTM/ADR)
+#      [A3] مغناطيس السيولة الميكانيكي (ICT / ZAIN ZAKI: D1 Body Bias + Asian Sweep + M15 MSS/CISD + SMT)
 # ==========================================
+def _detect_smt_flags(collected: dict) -> dict[str, set[str]]:
+    """يرصد تباعد SMT على آخر 24 شمعة H1 ويعيد وسوماً لكل زوج (SMT_HI / SMT_LO)."""
+    flags: dict[str, set[str]] = {p: set() for p in TRADEABLE_MAJORS}
+    pairs_to_check = [("EURUSD", "GBPUSD"), ("EURUSD", "AUDUSD")]
+    for p1, p2 in pairs_to_check:
+        df1 = collected.get(p1, {}).get("H1")
+        df2 = collected.get(p2, {}).get("H1")
+        if df1 is not None and df2 is not None and len(df1) >= 24 and len(df2) >= 24:
+            a24, b24 = df1.tail(24), df2.tail(24)
+            if str(a24.loc[a24["high"].idxmax(), "time"]) != str(b24.loc[b24["high"].idxmax(), "time"]):
+                flags[p1].add("SMT_HI")
+                flags[p2].add("SMT_HI")
+            if str(a24.loc[a24["low"].idxmin(), "time"]) != str(b24.loc[b24["low"].idxmin(), "time"]):
+                flags[p1].add("SMT_LO")
+                flags[p2].add("SMT_LO")
+
+    dxy = collected.get("USDX", {}).get("H1")
+    if dxy is not None and len(dxy) >= 24:
+        d24 = dxy.tail(24)
+        d_hi_t = str(d24.loc[d24["high"].idxmax(), "time"])
+        d_lo_t = str(d24.loc[d24["low"].idxmin(), "time"])
+        for p in ("USDJPY", "USDCAD", "USDCHF"):
+            dfp = collected.get(p, {}).get("H1")
+            if dfp is not None and len(dfp) >= 24:
+                p24 = dfp.tail(24)
+                if str(p24.loc[p24["high"].idxmax(), "time"]) != d_hi_t:
+                    flags[p].add("SMT_HI")
+                if str(p24.loc[p24["low"].idxmin(), "time"]) != d_lo_t:
+                    flags[p].add("SMT_LO")
+    return flags
+
+
 def compute_currency_basket(collected: dict, events: list, now_utc: datetime) -> tuple[list[str], list[str]]:
     ccys = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF"]
     windows = [
@@ -777,15 +813,23 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
         if e["impact"] == "High" and timedelta(0) <= (e["dt_utc"] - now_utc) <= timedelta(hours=24)
     }
 
-    # الخوارزمية الجديدة لترتيب الأزواج الرئيسية الـ 6:
-    # أولوية كفاءة الاتجاه (H4 ER >= 0.20) + القرب من H4/W1 FVG + نشاط السيولة + استبعاد التذبذب والأحداث القريبة
+    smt_flags = _detect_smt_flags(collected)
+
+    # الخوارزمية الهجينة المدمجة (3 في 1 — حد أقصى 100 نقطة):
+    # A1 (35 نقطة): كفاءة الاتجاه H4 ER + القرب من H4/W1 FVG
+    # A2 (30 نقطة): تطابق سلة العملات M15/H1/H4 + انفجار السيولة (M15 ATR / TTM / ADR)
+    # A3 (35 نقطة): منهجية ICT / ZAIN ZAKI (تحيز جسم D1 + سحب سيولة آسيا + M15 MSS/CISD + SMT)
     pair_opps = []
     for pair in TRADEABLE_MAJORS:
         base, quote = PAIR_CURRENCY_MAP[pair]
         frames = collected.get(pair, {})
+        dec = ASSET_DECIMALS.get(pair, 5)
+
+        diff_m15 = basket_avg[base]["M15_4H"] - basket_avg[quote]["M15_4H"]
         diff_h1 = basket_avg[base]["H1_24H"] - basket_avg[quote]["H1_24H"]
+        diff_h4 = basket_avg[base]["H4_5D"] - basket_avg[quote]["H4_5D"]
         diff_comp = basket_avg[base]["COMPOSITE"] - basket_avg[quote]["COMPOSITE"]
-        direction = "BUY" if (0.6 * diff_h1 + 0.4 * diff_comp) >= 0 else "SELL"
+        direction = "BUY" if (0.55 * diff_h1 + 0.45 * diff_comp) >= 0 else "SELL"
 
         er_h4 = compute_er_val(frames.get("H4")) or 0.0
         atr_rat = compute_atr_ratio_val(frames.get("M15")) or 1.0
@@ -801,82 +845,135 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
 
         d1 = frames.get("D1")
         adr_cons = 50.0
+        d1_bias = "⚪ Inside/Wick"
         if d1 is not None and len(d1) >= 12:
             mult, _ = PIP_MULTIPLIERS.get(pair, (1, "pts"))
             rngs = (d1["high"] - d1["low"]) * mult
             adr10 = float(rngs.iloc[:-1].tail(10).mean())
             adr_cons = (float(rngs.iloc[-1]) / adr10 * 100.0) if adr10 > 0 else 50.0
+        if d1 is not None and len(d1) >= 3:
+            prev_d, prior_d = d1.iloc[-2], d1.iloc[-3]
+            if float(prev_d["close"]) > float(prior_d["high"]):
+                d1_bias = "🟢 Body>PrevH"
+            elif float(prev_d["close"]) < float(prior_d["low"]):
+                d1_bias = "🔴 Body<PrevL"
 
-        # نقاط الخوارزمية الجديدة (0–100 تقريباً)
-        score = 0.0
-        # 1) كفاءة الاتجاه H4 ER (الأولوية الأولى)
+        ict_s = compute_ict_sessions(frames.get("M15"), dec)
+        sweep_str = ict_s["sweep"] if ict_s else "N/A"
+        mss_m15 = detect_mss_cisd(frames.get("M15"), dec)
+
+        # ---- [A1] كفاءة الاتجاه والهيكل المؤسسي (حتى 35 نقطة) ----
+        a1 = 0.0
         if er_h4 >= 0.25:
-            score += 35.0
+            a1 += 20.0
         elif er_h4 >= 0.20:
-            score += 25.0
+            a1 += 14.0
         elif er_h4 < 0.12:
-            score -= 20.0
+            a1 -= 18.0
         else:
-            score += 5.0
+            a1 += 4.0
 
-        # 2) القرب من مناطق H4/W1 FVG المؤسسية (الأولوية الثانية)
         if fvg_dist is not None:
             if fvg_dist <= 0.5:
-                score += 25.0
+                a1 += 15.0
             elif fvg_dist <= 1.5:
-                score += 18.0
+                a1 += 10.0
             elif fvg_dist <= 3.0:
-                score += 8.0
+                a1 += 4.0
 
-        # 3) نشاط السيولة وتجنب التذبذب والتشبع
+        # ---- [A2] الزخم النسبي متعدد الأطر وانفجار السيولة (حتى 30 نقطة) ----
+        a2 = 0.0
+        mtf_aligned = (
+            (direction == "BUY" and diff_m15 > 0 and diff_h1 > 0 and diff_h4 > 0)
+            or (direction == "SELL" and diff_m15 < 0 and diff_h1 < 0 and diff_h4 < 0)
+        )
+        if mtf_aligned:
+            a2 += 8.0
+        a2 += min(7.0, abs(diff_h1) * 10.0 + abs(diff_comp) * 4.0)
+
         if atr_rat >= 1.15 or "🔥 FIRED" in sqz_m15:
-            score += 15.0
+            a2 += 10.0
         elif atr_rat <= 0.75:
-            score -= 18.0
+            a2 -= 15.0
+
+        if adr_cons <= 50.0:
+            a2 += 5.0
+        elif adr_cons <= 70.0:
+            a2 += 2.0
+        else:
+            a2 -= 15.0
 
         if ext_val >= 1.8:
-            score -= 15.0
-        if adr_cons > 70.0:
-            score -= 15.0
+            a2 -= 15.0
 
-        # 4) قوة سلة العملات (عامل داعم لا مهيمن)
-        score += min(20.0, (abs(diff_h1) * 18.0 + abs(diff_comp) * 8.0))
+        # ---- [A3] مغناطيس السيولة الميكانيكي وSMT — ICT / ZAIN ZAKI (حتى 35 نقطة) ----
+        a3 = 0.0
+        # 1) التحيز اليومي الميكانيكي (إغلاق الجسم فوق/تحت قمة/قاع ما قبل الأمس)
+        if (direction == "BUY" and "Body>PrevH" in d1_bias) or (direction == "SELL" and "Body<PrevL" in d1_bias):
+            a3 += 10.0
+        elif (direction == "BUY" and "Body<PrevL" in d1_bias) or (direction == "SELL" and "Body>PrevH" in d1_bias):
+            a3 -= 8.0
 
-        # 5) عقوبة مخاطر الأخبار الحمراء للعملة غير الدولار (مثل SNB/BOC/ECB) أو تنبيه عام
+        # 2) سحب سيولة آسيا (تلاعب PO3/AMD مكتمل)
+        if (direction == "BUY" and "Asian Low" in sweep_str) or (direction == "SELL" and "Asian High" in sweep_str):
+            a3 += 12.0
+        elif "Swept Both" in sweep_str:
+            a3 += 4.0
+
+        # 3) كسر هيكلي M15 حي (MSS / CISD) مع الاتجاه
+        dir_word = "BULL" if direction == "BUY" else "BEAR"
+        if f"{dir_word} MSS ⚡Disp" in mss_m15:
+            a3 += 8.0
+        elif f"{dir_word} MSS" in mss_m15 or f"{dir_word} CISD ⚡Disp" in mss_m15:
+            a3 += 5.0
+
+        # 4) تباعد SMT
+        p_smt = smt_flags.get(pair, set())
+        smt_hit = (direction == "BUY" and "SMT_LO" in p_smt) or (direction == "SELL" and "SMT_HI" in p_smt)
+        if smt_hit:
+            a3 += 5.0
+
+        # ---- عقوبة مخاطر الأخبار الحمراء خلال 24 ساعة ----
+        news_pen = 0.0
         news_flags = []
         if base in red_24h_ccys and base != "USD":
-            score -= 12.0
+            news_pen -= 12.0
             news_flags.append(f"⚠️{base} RedNews<24h")
         if quote in red_24h_ccys and quote != "USD":
-            score -= 12.0
+            news_pen -= 12.0
             news_flags.append(f"⚠️{quote} RedNews<24h")
         if "USD" in red_24h_ccys:
             news_flags.append("⚠️USD RedNews<24h")
 
+        total_score = a1 + a2 + a3 + news_pen
+
         tags = [
-            f"Score `{score:.0f}`",
+            f"Total `{total_score:.0f}/100` (`A1:{a1:+.0f}` `A2:{a2:+.0f}` `A3:{a3:+.0f}`)",
             f"H4 ER `{er_h4:.3f}`",
-            f"HTF FVG `{fvg_label}`",
-            f"M15 ATR `{atr_rat:.2f}`",
+            f"FVG `{fvg_label}`",
+            f"Sweep `{sweep_str}`",
+            f"D1 `{d1_bias}`",
             f"ADR `{adr_cons:.0f}%`",
-            f"24H Spread `{diff_h1:+.2f}%`",
         ]
+        if smt_hit:
+            tags.append("SMT✓")
+        if mtf_aligned:
+            tags.append("MTF-3TF✓")
         if news_flags:
             tags.append(" ".join(news_flags))
 
-        pair_opps.append((score, pair, direction, tags))
+        pair_opps.append((total_score, pair, direction, tags))
 
     pair_opps.sort(reverse=True)
 
     opp_lines = [
         "",
-        "**Top Tradeable Majors Ranked by Upgraded Algorithm (H4 ER >= 0.20 + H4/W1 FVG Proximity + Liquidity + Event Filter):**",
+        "**Top Tradeable Majors Ranked by 3-in-1 Hybrid Engine (A1: H4 ER + HTF FVG | A2: MTF Strength + Breakout | A3: ICT/ZAIN ZAKI Sweep + D1 Bias + SMT):**",
     ]
     for _, pair, direction, tags in pair_opps[:4]:
         opp_lines.append(f"- **{direction} {pair}** — " + " | ".join(tags))
 
     return table_lines, opp_lines
-
 
 def main():
     now_utc = datetime.now(timezone.utc)
