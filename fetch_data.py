@@ -1137,6 +1137,233 @@ def build_council_section(collected: dict, assets: tuple, decimals_map: dict, no
     return lines
 
 
+
+
+# ==========================================
+# 6. المرحلة الثانية (استشاري للأهداف والتأمين — Zero Entry VETO):
+#    Fresh S&D Zones + ZigZag/Harmonic PRZ + RSI BAMM + Equity PCR
+# ==========================================
+def fetch_pcr() -> str:
+    """يجلب نسبة Put/Call لأقرب سلسلة خيارات SPY كمؤشر خوف/طمع مكمل لـ VIX."""
+    try:
+        tk = yf.Ticker("SPY")
+        exps = tk.options
+        if not exps:
+            return "N/A"
+        chain = tk.option_chain(exps[0])
+        put_vol = float(chain.puts["volume"].fillna(0).sum()) if chain.puts is not None and not chain.puts.empty else 0.0
+        call_vol = float(chain.calls["volume"].fillna(0).sum()) if chain.calls is not None and not chain.calls.empty else 0.0
+        if call_vol <= 0:
+            return "N/A"
+        pcr = put_vol / call_vol
+        mood = "Fear/Hedge" if pcr >= 1.15 else ("Greed/LowHedge" if pcr <= 0.75 else "Neutral")
+        return f"{pcr:.2f} ({mood}, exp {exps[0]})"
+    except Exception:
+        return "N/A"
+
+
+def _find_fresh_sd_zones(df: pd.DataFrame, price: float, dec: int, tf_label: str) -> tuple[str, str]:
+    """يكتشف أقرب منطقة طلب بكر (أسفل السعر) وأقرب منطقة عرض بكر (أعلى السعر) لم تُلمس بعد."""
+    if df is None or len(df) < 30 or price <= 0:
+        return "None", "None"
+    sub = df.tail(180).reset_index(drop=True)
+    tr = pd.concat([
+        sub["high"] - sub["low"],
+        (sub["high"] - sub["close"].shift(1)).abs(),
+        (sub["low"] - sub["close"].shift(1)).abs(),
+    ], axis=1).max(axis=1)
+    atr_s = tr.rolling(14).mean()
+
+    fresh_demands = []
+    fresh_supplies = []
+
+    n = len(sub)
+    for i in range(15, n - 2):
+        atr = float(atr_s.iloc[i])
+        if pd.isna(atr) or atr <= 0:
+            continue
+        base_o, base_h, base_l, base_c = float(sub.loc[i, "open"]), float(sub.loc[i, "high"]), float(sub.loc[i, "low"]), float(sub.loc[i, "close"])
+        leg_o, leg_h, leg_l, leg_c = float(sub.loc[i + 1, "open"]), float(sub.loc[i + 1, "high"]), float(sub.loc[i + 1, "low"]), float(sub.loc[i + 1, "close"])
+
+        base_body = abs(base_c - base_o)
+        leg_body = abs(leg_c - leg_o)
+        leg_rng = leg_h - leg_l
+        if leg_rng <= 0:
+            continue
+
+        # شمعة قاعدة هادئة يتبعها انطلاق مؤسسي قوي
+        if base_body <= 0.65 * atr and leg_body >= 1.15 * atr and (leg_body / leg_rng) >= 0.55:
+            future = sub.iloc[i + 2:]
+            if future.empty:
+                continue
+            if leg_c > leg_o:  # Demand Zone
+                z_lo, z_hi = base_l, max(base_o, base_c)
+                if z_hi <= z_lo:
+                    z_hi = base_h
+                # بكر = لم يلمسها السعر لاحقاً
+                if float(future["low"].min()) > z_hi and price >= z_lo:
+                    fresh_demands.append((z_lo, z_hi))
+            elif leg_c < leg_o:  # Supply Zone
+                z_lo, z_hi = min(base_o, base_c), base_h
+                if z_lo >= z_hi:
+                    z_lo = base_l
+                if float(future["high"].max()) < z_lo and price <= z_hi:
+                    fresh_supplies.append((z_lo, z_hi))
+
+    dem_str = "None"
+    if fresh_demands:
+        below = [z for z in fresh_demands if z[1] <= price]
+        z_lo, z_hi = max(below, key=lambda x: x[1]) if below else max(fresh_demands, key=lambda x: x[1])
+        atr_now = float(atr_s.iloc[-1]) if not pd.isna(atr_s.iloc[-1]) and float(atr_s.iloc[-1]) > 0 else 1e-6
+        dist_atr = max(0.0, (price - z_hi) / atr_now)
+        near_tag = " ⚠️Inside/Near" if dist_atr <= 0.35 else ""
+        dem_str = f"{tf_label}[{fmt_num(z_lo, dec)}–{fmt_num(z_hi, dec)}] ({dist_atr:.1f}ATR){near_tag}"
+
+    sup_str = "None"
+    if fresh_supplies:
+        above = [z for z in fresh_supplies if z[0] >= price]
+        z_lo, z_hi = min(above, key=lambda x: x[0]) if above else min(fresh_supplies, key=lambda x: x[0])
+        atr_now = float(atr_s.iloc[-1]) if not pd.isna(atr_s.iloc[-1]) and float(atr_s.iloc[-1]) > 0 else 1e-6
+        dist_atr = max(0.0, (z_lo - price) / atr_now)
+        near_tag = " ⚠️Inside/Near" if dist_atr <= 0.35 else ""
+        sup_str = f"{tf_label}[{fmt_num(z_lo, dec)}–{fmt_num(z_hi, dec)}] ({dist_atr:.1f}ATR){near_tag}"
+
+    return dem_str, sup_str
+
+
+def _zigzag_harmonic_bamm(df: pd.DataFrame, dec: int) -> tuple[str, str]:
+    """يحسب محاور ZigZag التكيفية + نسبة الموجة/PRZ الهارمونيك + تباعد RSI BAMM."""
+    if df is None or len(df) < 40:
+        return "N/A", "Normal"
+    sub = df.tail(140).reset_index(drop=True)
+    close = sub["close"].astype(float)
+    delta = close.diff()
+    gain = delta.clip(lower=0).rolling(14).mean()
+    loss = (-delta.clip(upper=0)).rolling(14).mean()
+    rs = gain / loss.replace(0, np.nan)
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    rsi = rsi.fillna(50.0)
+
+    tr = pd.concat([
+        sub["high"] - sub["low"],
+        (sub["high"] - close.shift(1)).abs(),
+        (sub["low"] - close.shift(1)).abs(),
+    ], axis=1).max(axis=1)
+    atr_now = float(tr.rolling(14).mean().iloc[-1])
+    if pd.isna(atr_now) or atr_now <= 0:
+        return "N/A", "Normal"
+    thresh = 1.6 * atr_now
+
+    # استخراج قمم وقيعان ZigZag
+    pivots = []  # (idx, price, kind 'H'/'L')
+    last_kind = None
+    ext_idx, ext_px = 0, float(close.iloc[0])
+
+    for i in range(1, len(sub)):
+        hi = float(sub.loc[i, "high"])
+        lo = float(sub.loc[i, "low"])
+        if last_kind is None:
+            if hi - ext_px >= thresh:
+                pivots.append((ext_idx, float(sub.loc[ext_idx, "low"]), "L"))
+                last_kind, ext_idx, ext_px = "H", i, hi
+            elif ext_px - lo >= thresh:
+                pivots.append((ext_idx, float(sub.loc[ext_idx, "high"]), "H"))
+                last_kind, ext_idx, ext_px = "L", i, lo
+        elif last_kind == "H":
+            if hi > ext_px:
+                ext_idx, ext_px = i, hi
+            elif ext_px - lo >= thresh:
+                pivots.append((ext_idx, ext_px, "H"))
+                last_kind, ext_idx, ext_px = "L", i, lo
+        elif last_kind == "L":
+            if lo < ext_px:
+                ext_idx, ext_px = i, lo
+            elif hi - ext_px >= thresh:
+                pivots.append((ext_idx, ext_px, "L"))
+                last_kind, ext_idx, ext_px = "H", i, hi
+
+    if last_kind is not None:
+        pivots.append((ext_idx, ext_px, last_kind))
+
+    if len(pivots) < 4:
+        return "Forming (<4 pivots)", "Normal"
+
+    # آخر 4 محاور X, A, B, C + السعر الحالي D_curr
+    x_i, x_p, x_k = pivots[-4]
+    a_i, a_p, a_k = pivots[-3]
+    b_i, b_p, b_k = pivots[-2]
+    c_i, c_p, c_k = pivots[-1]
+    d_curr = float(close.iloc[-1])
+
+    xa = abs(a_p - x_p)
+    ab = abs(b_p - a_p)
+    bc = abs(c_p - b_p)
+    cd = abs(d_curr - c_p)
+
+    wave_dir = "Up" if d_curr >= c_p else "Down"
+    b_xa = (ab / xa) if xa > 0 else 0.0
+    d_xa = (abs(d_curr - a_p) / xa) if xa > 0 else 0.0
+    d_bc = (cd / bc) if bc > 0 else 0.0
+
+    pattern = f"Leg {wave_dir}"
+    if 0.57 <= b_xa <= 0.67 and 0.74 <= d_xa <= 0.83:
+        pattern = f"Gartley PRZ ({wave_dir})"
+    elif 0.35 <= b_xa <= 0.54 and 0.84 <= d_xa <= 0.93:
+        pattern = f"Bat PRZ ({wave_dir})"
+    elif 0.74 <= b_xa <= 0.84 and 1.22 <= d_xa <= 1.66:
+        pattern = f"Butterfly PRZ ({wave_dir})"
+    elif 0.35 <= b_xa <= 0.65 and 1.55 <= d_xa <= 1.68:
+        pattern = f"Crab PRZ ({wave_dir})"
+    elif 1.23 <= d_bc <= 1.65:
+        pattern = f"Ext {d_bc:.2f} PRZ ({wave_dir})"
+    elif 0.59 <= d_bc <= 0.81:
+        pattern = f"Retr {d_bc:.3f} ({wave_dir})"
+
+    # كشف تباعد RSI BAMM على آخر قمتين أو قاعين
+    bamm = "Normal"
+    highs = [p for p in pivots if p[2] == "H"]
+    lows = [p for p in pivots if p[2] == "L"]
+    if len(highs) >= 2:
+        h1_i, h1_p, _ = highs[-2]
+        h2_i, h2_p, _ = highs[-1]
+        if h2_p > h1_p and float(rsi.iloc[h2_i]) < float(rsi.iloc[h1_i]) - 2.0:
+            bamm = "🐻 Bear RSI Div (TP/Trail Warn)"
+    if len(lows) >= 2:
+        l1_i, l1_p, _ = lows[-2]
+        l2_i, l2_p, _ = lows[-1]
+        if l2_p < l1_p and float(rsi.iloc[l2_i]) > float(rsi.iloc[l1_i]) + 2.0:
+            bamm = "🟢 Bull RSI Div (TP/Trail Warn)" if bamm == "Normal" else "⚠️2-Way RSI Div"
+
+    return f"{pattern} (C={fmt_num(c_p, dec)})", bamm
+
+
+def build_phase2_section(collected: dict, assets: tuple, decimals_map: dict, pcr_str: str) -> list[str]:
+    lines = [
+        "",
+        "## 13. Phase 2 Advisory (Fresh S&D Zones, Harmonic/Elliott PRZ, RSI BAMM & Equity PCR — Zero Entry VETO)",
+        f"- **SPY Put/Call Ratio (PCR):** `{pcr_str}` *(Advisory Context Only — Does NOT block entries)*",
+        "| Asset | Nearest Fresh Demand | Nearest Fresh Supply | H4 ZigZag / Harmonic PRZ | H4 RSI BAMM (TP/Trail) |",
+        "|---|---|---|---|---|",
+    ]
+    for a in assets:
+        tfs = collected.get(a, {})
+        h4, h1 = tfs.get("H4"), tfs.get("H1")
+        ref = h4 if (h4 is not None and not h4.empty) else h1
+        if ref is None or ref.empty:
+            continue
+        dec = decimals_map.get(a, 4)
+        price = float(ref["close"].iloc[-1])
+
+        dem_h4, sup_h4 = _find_fresh_sd_zones(h4, price, dec, "H4")
+        dem_h1, sup_h1 = _find_fresh_sd_zones(h1, price, dec, "H1")
+        dem_final = dem_h4 if dem_h4 != "None" else dem_h1
+        sup_final = sup_h4 if sup_h4 != "None" else sup_h1
+
+        zz_str, bamm_str = _zigzag_harmonic_bamm(h4, dec)
+        lines.append(f"| **{a}** | {dem_final} | {sup_final} | {zz_str} | {bamm_str} |")
+    return lines
+
+
 def main():
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc + timedelta(hours=2)
@@ -1157,6 +1384,7 @@ def main():
         news_fut = ex.submit(fetch_news)
         cot_fut = ex.submit(fetch_cot)
         extra_macro_fut = ex.submit(fetch_extra_macro)
+        pcr_fut = ex.submit(fetch_pcr)
         futs = {ex.submit(fetch_yf, s, p, iv): (a, tf, cnt) for a, s, tf, iv, p, cnt in specs}
         for f in as_completed(futs):
             a, tf, cnt = futs[f]
@@ -1169,6 +1397,7 @@ def main():
         events = news_fut.result()
         cot_data = cot_fut.result()
         extra_macro = extra_macro_fut.result()
+        pcr_str = pcr_fut.result()
 
     collected = {}
     for a in ALL_SYMBOLS:
@@ -1325,9 +1554,10 @@ def main():
         lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
 
     lines += build_council_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, now_utc, extra_macro)
+    lines += build_phase2_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, pcr_str)
 
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 13. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
+    raw_parts = [summary_md, "", "## 14. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
     for a in TRADEABLE_ASSETS + ("USDX",):
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]:
