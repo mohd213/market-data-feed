@@ -61,6 +61,14 @@ ANALYTICAL_CROSSES = (
 
 INTERMARKET_ASSETS = ("USDX", "VIX", "US500", "US10Y", "IEF")
 
+# أصول الماكرو الإضافية لمدارس المجلس التقاطعي (جلب يومي خفيف 5d)
+EXTRA_MACRO_TICKERS = {
+    "US100": "NQ=F",
+    "BTC": "BTC-USD",
+    "OIL": "CL=F",
+    "COPPER": "HG=F",
+}
+
 # الأصول المعروضة في مصفوفة الارتباط H1 (لتبقى مقروءة ومركّزة على التنفيذ والمؤشرات)
 CORR_MATRIX_ASSETS = TRADEABLE_ASSETS + ("EURGBP", "EURJPY", "GBPJPY") + INTERMARKET_ASSETS
 
@@ -908,26 +916,22 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
 
         # ---- [A3] مغناطيس السيولة الميكانيكي وSMT — ICT / ZAIN ZAKI (حتى 35 نقطة) ----
         a3 = 0.0
-        # 1) التحيز اليومي الميكانيكي (إغلاق الجسم فوق/تحت قمة/قاع ما قبل الأمس)
         if (direction == "BUY" and "Body>PrevH" in d1_bias) or (direction == "SELL" and "Body<PrevL" in d1_bias):
             a3 += 10.0
         elif (direction == "BUY" and "Body<PrevL" in d1_bias) or (direction == "SELL" and "Body>PrevH" in d1_bias):
             a3 -= 8.0
 
-        # 2) سحب سيولة آسيا (تلاعب PO3/AMD مكتمل)
         if (direction == "BUY" and "Asian Low" in sweep_str) or (direction == "SELL" and "Asian High" in sweep_str):
             a3 += 12.0
         elif "Swept Both" in sweep_str:
             a3 += 4.0
 
-        # 3) كسر هيكلي M15 حي (MSS / CISD) مع الاتجاه
         dir_word = "BULL" if direction == "BUY" else "BEAR"
         if f"{dir_word} MSS ⚡Disp" in mss_m15:
             a3 += 8.0
         elif f"{dir_word} MSS" in mss_m15 or f"{dir_word} CISD ⚡Disp" in mss_m15:
             a3 += 5.0
 
-        # 4) تباعد SMT
         p_smt = smt_flags.get(pair, set())
         smt_hit = (direction == "BUY" and "SMT_LO" in p_smt) or (direction == "SELL" and "SMT_HI" in p_smt)
         if smt_hit:
@@ -975,6 +979,164 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
 
     return table_lines, opp_lines
 
+
+# ==========================================
+# 5. إضافات المجلس التقاطعي (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
+# ==========================================
+def fetch_extra_macro() -> dict:
+    out = {}
+    for name, ticker in EXTRA_MACRO_TICKERS.items():
+        try:
+            hist = yf.Ticker(ticker).history(period="5d", interval="1d", timeout=10)
+            if hist is not None and len(hist) >= 2:
+                c1 = float(hist["Close"].iloc[-1])
+                c0 = float(hist["Close"].iloc[-2])
+                pct = ((c1 - c0) / c0) * 100.0 if c0 else 0.0
+                out[name] = f"{c1:.2f} ({pct:+.2f}%)"
+            else:
+                out[name] = "N/A"
+        except Exception:
+            out[name] = "N/A"
+    return out
+
+
+def calc_cpr_vwap(d1: pd.DataFrame, h1: pd.DataFrame, dec: int) -> tuple[str, str]:
+    cpr_str, vwap_str = "N/A", "N/A"
+    if d1 is not None and len(d1) >= 2:
+        prev = d1.iloc[-2]
+        h, l, c = float(prev["high"]), float(prev["low"]), float(prev["close"])
+        p = (h + l + c) / 3.0
+        bc = (h + l) / 2.0
+        tc = (p - bc) + p
+        lo, hi = min(bc, tc), max(bc, tc)
+        price = float(d1["close"].iloc[-1])
+        pos = "Above" if price > hi else ("Below" if price < lo else "Inside")
+        cpr_str = f"{pos} [{lo:.{dec}f}–{hi:.{dec}f}]"
+
+    if h1 is not None and len(h1) >= 2:
+        sub = h1.tail(48).copy()
+        dt = pd.to_datetime(sub["time"])
+        today_df = sub[dt.dt.date == dt.dt.date.iloc[-1]]
+        if today_df.empty:
+            today_df = sub.tail(24)
+        tp = (today_df["high"] + today_df["low"] + today_df["close"]) / 3.0
+        vol = today_df["tick_volume"] if "tick_volume" in today_df.columns else pd.Series(0, index=today_df.index)
+        price = float(today_df["close"].iloc[-1])
+        if float(vol.sum()) > 0:
+            val = float((tp * vol).sum() / vol.sum())
+            lbl = "VWAP"
+        else:
+            val = float(tp.mean())
+            lbl = "TWAP"
+        pos = "Above" if price >= val else "Below"
+        vwap_str = f"{pos} {lbl} ({val:.{dec}f})"
+    return cpr_str, vwap_str
+
+
+def calc_quarters(asset: str, price: float) -> str:
+    if asset == "GOLD" or price > 1000:
+        step, hes, d = 25.0, 5.0, 2
+    elif "JPY" in asset or asset == "SILVER" or price > 10:
+        step, hes, d = 0.25, 0.05, 3 if "JPY" in asset else 2
+    else:
+        step, hes, d = 0.0025, 0.0005, 4
+    q = round(price / step) * step
+    diff = price - q
+    zone = "Hesitation" if abs(diff) <= hes else ("Overshoot" if diff > 0 else "Undershoot")
+    return f"Q={q:.{d}f} ({zone} {diff:+.{d}f})"
+
+
+def detect_pa(df: pd.DataFrame) -> str:
+    if df is None or len(df) < 3:
+        return "Normal"
+    c2, c1 = df.iloc[-3], df.iloc[-2]  # آخر شمعتين مغلقتين
+    o1, h1, l1, cl1 = float(c1["open"]), float(c1["high"]), float(c1["low"]), float(c1["close"])
+    o2, h2, l2, cl2 = float(c2["open"]), float(c2["high"]), float(c2["low"]), float(c2["close"])
+    rng = max(h1 - l1, 1e-9)
+    body = abs(cl1 - o1)
+    up_w, dn_w = h1 - max(o1, cl1), min(o1, cl1) - l1
+
+    tags = []
+    if h1 <= h2 and l1 >= l2:
+        tags.append("InsideBar")
+    if body / rng <= 0.15:
+        tags.append("Doji")
+    if dn_w >= 2 * body and (dn_w / rng) >= 0.55:
+        tags.append("BullPin")
+    elif up_w >= 2 * body and (up_w / rng) >= 0.55:
+        tags.append("BearPin")
+    if cl1 > o1 and cl2 < o2 and cl1 >= o2 and o1 <= cl2:
+        tags.append("BullEngulf")
+    elif cl1 < o1 and cl2 > o2 and cl1 <= o2 and o1 >= cl2:
+        tags.append("BearEngulf")
+    return "+".join(tags) if tags else "Normal"
+
+
+def detect_stage(d1: pd.DataFrame) -> str:
+    if d1 is None or len(d1) < 40:
+        return "N/A"
+    sma30 = d1["close"].astype(float).rolling(30).mean()
+    price = float(d1["close"].iloc[-1])
+    ma_now, ma_prev = float(sma30.iloc[-1]), float(sma30.iloc[-6])
+    slope = ((ma_now - ma_prev) / ma_prev * 100.0) if ma_prev else 0.0
+    if price > ma_now and slope > 0.15:
+        return "Stage 2 (Up)"
+    if price < ma_now and slope < -0.15:
+        return "Stage 4 (Down)"
+    return "Stage 1 (Base)" if slope >= 0 else "Stage 3 (Top)"
+
+
+def calc_seasonality(mn1: pd.DataFrame, now_utc: datetime) -> str:
+    if mn1 is None or len(mn1) < 12:
+        return "N/A"
+    dt = pd.to_datetime(mn1["time"])
+    mdf = mn1[dt.dt.month == now_utc.month]
+    if len(mdf) > 1:
+        mdf = mdf.iloc[:-1].tail(10)  # آخر 10 سنوات مكتملة لنفس الشهر
+    if mdf.empty:
+        return "N/A"
+    bull_pct = (mdf["close"] > mdf["open"]).mean() * 100.0
+    bias = "Bullish" if bull_pct >= 60 else ("Bearish" if bull_pct <= 40 else "Neutral")
+    return f"{bias} ({bull_pct:.1f}%)"
+
+
+def build_council_section(collected: dict, assets: tuple, decimals_map: dict, now_utc: datetime, extra_macro: dict) -> list[str]:
+    lines = [
+        "",
+        "## 12. Council Extended Metrics (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)",
+        "- **Extra Macro:** " + " | ".join(f"{k}: `{v}`" for k, v in extra_macro.items()),
+        "| Asset | Seasonality | ATRx (Risk Cap) | Daily CPR | VWAP/TWAP | Quarters Theory | PA (D1 / H4) | Weinstein Stage |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for a in assets:
+        tfs = collected.get(a, {})
+        d1, h4, h1, mn1 = tfs.get("D1"), tfs.get("H4"), tfs.get("H1"), tfs.get("MN1")
+        if d1 is None or d1.empty:
+            continue
+        dec = decimals_map.get(a, 4)
+        price = float(d1["close"].iloc[-1])
+
+        cpr_s, vwap_s = calc_cpr_vwap(d1, h1, dec)
+        q_s = calc_quarters(a, price)
+        pa_s = f"{detect_pa(d1)} / {detect_pa(h4)}"
+        stg_s = detect_stage(d1)
+        seas_s = calc_seasonality(mn1, now_utc)
+
+        tr = pd.concat([
+            d1["high"] - d1["low"],
+            (d1["high"] - d1["close"].shift(1)).abs(),
+            (d1["low"] - d1["close"].shift(1)).abs(),
+        ], axis=1).max(axis=1)
+        atr14 = tr.rolling(14).mean()
+        atrx = float(tr.iloc[-1] / atr14.iloc[-1]) if (len(atr14) >= 15 and float(atr14.iloc[-1]) > 0) else 1.0
+        cap = "⚠️50%" if atrx >= 1.25 else "🟢100%"
+
+        lines.append(
+            f"| **{a}** | {seas_s} | {atrx:.2f} ({cap}) | {cpr_s} | {vwap_s} | {q_s} | {pa_s} | {stg_s} |"
+        )
+    return lines
+
+
 def main():
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc + timedelta(hours=2)
@@ -994,6 +1156,7 @@ def main():
     with ThreadPoolExecutor(max_workers=24) as ex:
         news_fut = ex.submit(fetch_news)
         cot_fut = ex.submit(fetch_cot)
+        extra_macro_fut = ex.submit(fetch_extra_macro)
         futs = {ex.submit(fetch_yf, s, p, iv): (a, tf, cnt) for a, s, tf, iv, p, cnt in specs}
         for f in as_completed(futs):
             a, tf, cnt = futs[f]
@@ -1005,6 +1168,7 @@ def main():
                 pass
         events = news_fut.result()
         cot_data = cot_fut.result()
+        extra_macro = extra_macro_fut.result()
 
     collected = {}
     for a in ALL_SYMBOLS:
@@ -1099,7 +1263,6 @@ def main():
         pwl = fmt_num(w1.iloc[-2]["low"], dec) if (w1 is not None and len(w1) >= 2) else "N/A"
         if d1 is not None and len(d1) >= 5:
             prev_d, curr_d, prior_d = d1.iloc[-2], d1.iloc[-1], d1.iloc[-3]
-            # التحيز اليومي الميكانيكي لمدرسة ZAIN ZAKI ICT (إغلاق جسم شمعة الأمس فوق/تحت قمة/قاع ما قبل الأمس)
             if float(prev_d["close"]) > float(prior_d["high"]):
                 d1_bias = "🟢 Body>PrevH"
             elif float(prev_d["close"]) < float(prior_d["low"]):
@@ -1161,8 +1324,10 @@ def main():
     if mss_rows:
         lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
 
+    lines += build_council_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, now_utc, extra_macro)
+
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 12. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
+    raw_parts = [summary_md, "", "## 13. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
     for a in TRADEABLE_ASSETS + ("USDX",):
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]:
