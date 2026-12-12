@@ -5,6 +5,11 @@ import urllib.request
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
+try:
+    from zoneinfo import ZoneInfo
+    NY_TZ = ZoneInfo("America/New_York")
+except Exception:
+    NY_TZ = timezone(timedelta(hours=-5))
 
 import numpy as np
 import pandas as pd
@@ -152,13 +157,13 @@ ANALYSIS_BARS = {
 }
 
 EXPORT_BARS = {
-    "MN1": 40,
-    "W1": 80,
-    "D1": 150,
-    "H4": 120,
-    "H1": 150,
-    "M15": 120,
-    "M5": 120,
+    "MN1": 60,
+    "W1": 120,
+    "D1": 250,
+    "H4": 250,
+    "H1": 250,
+    "M15": 250,
+    "M5": 250,
 }
 
 
@@ -1137,12 +1142,98 @@ def build_council_section(collected: dict, assets: tuple, decimals_map: dict, no
     return lines
 
 
-
-
 # ==========================================
 # 6. المرحلة الثانية (استشاري للأهداف والتأمين — Zero Entry VETO):
-#    Fresh S&D Zones + ZigZag/Harmonic PRZ + RSI BAMM + Equity PCR
+#    Fresh S&D Zones + ZigZag/Harmonic PRZ + RSI BAMM + CBDR-SD + Equity PCR
 # ==========================================
+def compute_cbdr_sd(df_m15: pd.DataFrame, asset: str, dec: int) -> str:
+    """
+    يحسب نطاق CBDR (14:00–20:00 بتوقيت نيويورك) وإسقاطات الانحراف المعياري SD1/SD2/SD3.
+    استشاري فقط (Zero Entry VETO): يُستخدم لضبط أهداف TP1/TP2 ورصد مناطق إعادة الدخول والارتداد.
+    """
+    if df_m15 is None or len(df_m15) < 30:
+        return "N/A"
+    sub = df_m15.tail(350).copy()
+    dt_utc = pd.to_datetime(sub["time"]).dt.tz_localize("UTC")
+    dt_ny = dt_utc.dt.tz_convert(NY_TZ)
+    sub["ny_date"] = dt_ny.dt.date
+    sub["ny_hour"] = dt_ny.dt.hour
+
+    last_ny_dt = dt_ny.iloc[-1]
+    last_price = float(sub["close"].iloc[-1])
+
+    # اختيار آخر جلسة CBDR مكتملة (14:00–20:00 NY) قبل التوقيت الحالي
+    cbdr_all = sub[(sub["ny_hour"] >= 14) & (sub["ny_hour"] < 20)]
+    if cbdr_all.empty:
+        return "N/A"
+
+    uniq_dates = sorted(cbdr_all["ny_date"].unique())
+    target_date = uniq_dates[-1]
+    if target_date == last_ny_dt.date() and last_ny_dt.hour < 20 and len(uniq_dates) >= 2:
+        target_date = uniq_dates[-2]
+
+    sess = cbdr_all[cbdr_all["ny_date"] == target_date]
+    if len(sess) < 4:
+        return "N/A"
+
+    # المعتمد في ICT: نطاق الأجسام (Bodies) مع الرجوع للذيول إن كان نطاق الأجسام صفراً
+    body_hi = float(np.maximum(sess["open"], sess["close"]).max())
+    body_lo = float(np.minimum(sess["open"], sess["close"]).min())
+    rng = body_hi - body_lo
+    if rng <= 0:
+        body_hi = float(sess["high"].max())
+        body_lo = float(sess["low"].min())
+        rng = body_hi - body_lo
+    if rng <= 0:
+        return "N/A"
+
+    mult, unit = PIP_MULTIPLIERS.get(asset, (10000, "pips"))
+    rng_pips = rng * mult
+
+    # تصنيف جودة النطاق لأزواج الفوركس الرئيسية
+    if asset in TRADEABLE_MAJORS:
+        if 20.0 <= rng_pips <= 40.0:
+            q_tag = "Ideal"
+        elif rng_pips < 20.0:
+            q_tag = "Tight"
+        else:
+            q_tag = "Wide"
+        size_s = f"{rng_pips:.0f}p({q_tag})"
+    else:
+        size_s = f"{rng_pips:.0f}{unit}"
+
+    if last_price > body_hi:
+        sd_val = (last_price - body_hi) / rng
+        sd_s = f"+{sd_val:.1f}SD"
+        sd2_lvl = body_hi + 2.0 * rng
+        sd3_lvl = body_hi + 3.0 * rng
+        lvl_s = f"SD2={fmt_num(sd2_lvl, dec)}/SD3={fmt_num(sd3_lvl, dec)}"
+    elif last_price < body_lo:
+        sd_val = -(body_lo - last_price) / rng
+        sd_s = f"{sd_val:.1f}SD"
+        sd2_lvl = body_lo - 2.0 * rng
+        sd3_lvl = body_lo - 3.0 * rng
+        lvl_s = f"SD2={fmt_num(sd2_lvl, dec)}/SD3={fmt_num(sd3_lvl, dec)}"
+    else:
+        sd_val = 0.0
+        sd_s = "Inside"
+        lvl_s = f"+SD2={fmt_num(body_hi + 2.0 * rng, dec)}/-SD2={fmt_num(body_lo - 2.0 * rng, dec)}"
+
+    abs_sd = abs(sd_val)
+    if abs_sd >= 3.0:
+        zone_tag = "🔴Ext>=3SD"
+    elif abs_sd >= 2.0:
+        zone_tag = "🎯TP/Rev"
+    elif abs_sd >= 0.8:
+        zone_tag = "🔄SD1-React"
+    elif abs_sd == 0.0:
+        zone_tag = "⚪Inside"
+    else:
+        zone_tag = "🟢Room"
+
+    return f"{size_s} | {sd_s} {zone_tag} | {lvl_s}"
+
+
 def fetch_pcr() -> str:
     """يجلب نسبة Put/Call لأقرب سلسلة خيارات SPY كمؤشر خوف/طمع مكمل لـ VIX."""
     try:
@@ -1340,14 +1431,14 @@ def _zigzag_harmonic_bamm(df: pd.DataFrame, dec: int) -> tuple[str, str]:
 def build_phase2_section(collected: dict, assets: tuple, decimals_map: dict, pcr_str: str) -> list[str]:
     lines = [
         "",
-        "## 13. Phase 2 Advisory (Fresh S&D Zones, Harmonic/Elliott PRZ, RSI BAMM & Equity PCR — Zero Entry VETO)",
+        "## 13. Phase 2 Advisory (Fresh S&D Zones, Harmonic/Elliott PRZ, RSI BAMM, CBDR-SD & Equity PCR — Zero Entry VETO)",
         f"- **SPY Put/Call Ratio (PCR):** `{pcr_str}` *(Advisory Context Only — Does NOT block entries)*",
-        "| Asset | Nearest Fresh Demand | Nearest Fresh Supply | H4 ZigZag / Harmonic PRZ | H4 RSI BAMM (TP/Trail) |",
-        "|---|---|---|---|---|",
+        "| Asset | Nearest Fresh Demand | Nearest Fresh Supply | H4 ZigZag / Harmonic PRZ | H4 RSI BAMM (TP/Trail) | CBDR-SD (Advisory TP/Rev) |",
+        "|---|---|---|---|---|---|",
     ]
     for a in assets:
         tfs = collected.get(a, {})
-        h4, h1 = tfs.get("H4"), tfs.get("H1")
+        h4, h1, m15 = tfs.get("H4"), tfs.get("H1"), tfs.get("M15")
         ref = h4 if (h4 is not None and not h4.empty) else h1
         if ref is None or ref.empty:
             continue
@@ -1360,7 +1451,8 @@ def build_phase2_section(collected: dict, assets: tuple, decimals_map: dict, pcr
         sup_final = sup_h4 if sup_h4 != "None" else sup_h1
 
         zz_str, bamm_str = _zigzag_harmonic_bamm(h4, dec)
-        lines.append(f"| **{a}** | {dem_final} | {sup_final} | {zz_str} | {bamm_str} |")
+        cbdr_str = compute_cbdr_sd(m15, a, dec)
+        lines.append(f"| **{a}** | {dem_final} | {sup_final} | {zz_str} | {bamm_str} | {cbdr_str} |")
     return lines
 
 
