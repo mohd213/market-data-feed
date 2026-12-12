@@ -331,6 +331,7 @@ def fetch_cot() -> dict:
                 for x in hist52
             ]
             nc_idx52 = _cot_percentile(nc_hist, nc_net)
+            nc_idx26 = _cot_percentile(nc_hist[-26:], nc_net)
             c_idx52 = _cot_percentile(c_hist, c_net)
 
             # تصنيف نوع التدفق الأسبوعي للصناديق (تراكم حقيقي مقابل تغطية مراكز)
@@ -373,11 +374,74 @@ def fetch_cot() -> dict:
                 "c_delta": c_delta,
                 "oi": oi,
                 "oi_delta": oi_delta,
+                "nc_idx26": nc_idx26,
                 "nc_idx52": nc_idx52,
                 "c_idx52": c_idx52,
                 "ext_tag": ext_tag,
                 "spot_bias": spot_bias,
+                "tff_split": "N/A",
             }
+
+        # جلب تفصيل TFF (Asset Managers vs Leveraged Funds) للعقود المالية + Disaggregated (Managed Money) للمعادن
+        fin_codes = [code for sym, (code, _) in COT_CODES.items() if sym not in ("GOLD", "SILVER")]
+        com_codes = [code for sym, (code, _) in COT_CODES.items() if sym in ("GOLD", "SILVER")]
+
+        def _fetch_cftc_json(dataset_id: str, codes_list: list[str], limit: int = 120) -> dict:
+            if not codes_list:
+                return {}
+            c_in = ",".join(f"'{c}'" for c in codes_list)
+            p = urllib.parse.urlencode({
+                "$where": f"cftc_contract_market_code in ({c_in})",
+                "$order": "report_date_as_yyyy_mm_dd DESC",
+                "$limit": limit,
+            })
+            u = f"https://publicreporting.cftc.gov/resource/{dataset_id}.json?{p}"
+            rq = urllib.request.Request(u, headers=headers)
+            with urllib.request.urlopen(rq, timeout=12.0) as rp:
+                rws = json.loads(rp.read().decode("utf-8", errors="ignore"))
+            grouped = {}
+            for rw in rws:
+                cd = str(rw.get("cftc_contract_market_code", "")).strip().zfill(6)
+                grouped.setdefault(cd, []).append(rw)
+            return grouped
+
+        try:
+            tff_map = _fetch_cftc_json("gpe5-46if", fin_codes, limit=120)
+            for sym, (code, is_inverse) in COT_CODES.items():
+                if sym not in out or sym in ("GOLD", "SILVER"):
+                    continue
+                t_items = tff_map.get(code.zfill(6), [])
+                if not t_items:
+                    continue
+                t_items.sort(key=lambda x: x.get("report_date_as_yyyy_mm_dd", ""))
+                t_last = t_items[-1]
+                t_prev = t_items[-2] if len(t_items) >= 2 else t_last
+                sgn = -1.0 if is_inverse else 1.0
+                am_now = sgn * (float(t_last.get("asset_mgr_positions_long", 0) or 0) - float(t_last.get("asset_mgr_positions_short", 0) or 0))
+                am_prv = sgn * (float(t_prev.get("asset_mgr_positions_long", 0) or 0) - float(t_prev.get("asset_mgr_positions_short", 0) or 0))
+                lv_now = sgn * (float(t_last.get("lev_money_positions_long", 0) or 0) - float(t_last.get("lev_money_positions_short", 0) or 0))
+                lv_prv = sgn * (float(t_prev.get("lev_money_positions_long", 0) or 0) - float(t_prev.get("lev_money_positions_short", 0) or 0))
+                out[sym]["tff_split"] = f"AM:{fmt_k(am_now)}({fmt_k(am_now - am_prv)}) / Lev:{fmt_k(lv_now)}({fmt_k(lv_now - lv_prv)})"
+        except Exception:
+            pass
+
+        try:
+            dis_map = _fetch_cftc_json("72hh-3qpy", com_codes, limit=40)
+            for sym in ("GOLD", "SILVER"):
+                if sym not in out:
+                    continue
+                code, is_inverse = COT_CODES[sym]
+                d_items = dis_map.get(code.zfill(6), [])
+                if not d_items:
+                    continue
+                d_items.sort(key=lambda x: x.get("report_date_as_yyyy_mm_dd", ""))
+                d_last = d_items[-1]
+                d_prev = d_items[-2] if len(d_items) >= 2 else d_last
+                mm_now = float(d_last.get("m_money_positions_long_all", 0) or 0) - float(d_last.get("m_money_positions_short_all", 0) or 0)
+                mm_prv = float(d_prev.get("m_money_positions_long_all", 0) or 0) - float(d_prev.get("m_money_positions_short_all", 0) or 0)
+                out[sym]["tff_split"] = f"MM:{fmt_k(mm_now)}({fmt_k(mm_now - mm_prv)})"
+        except Exception:
+            pass
     except Exception:
         pass
     return out
@@ -1626,20 +1690,23 @@ def main():
     if cot_data:
         lines += [
             "",
-            "## 10. Detailed CFTC COT Institutional Positioning (52W Index, Long/Short Flow & Spot Bias)",
-            "> Note: CME `USDJPY`/`USDCAD`/`USDCHF` futures are quoted as `FX/USD` (inverse of FX spot); `Spot Bias` & `52W Extreme` below are already spot-adjusted.",
-            "| Asset | Date | Non-Comm L/S (%L) | Non-Comm Net (Δ / ΔL, ΔS) | 52W NC Idx | Comm Net (Δ) | 52W Comm Idx | OI (Δ) | Spot Bias & Extreme |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "## 10. Detailed CFTC COT Institutional Positioning (26W/52W Index, TFF/Disagg Split & Spot Bias)",
+            "> Note: CME `USDJPY`/`USDCAD`/`USDCHF` futures are quoted as `FX/USD` (inverse of FX spot); `Spot Bias`, `52W Extreme`, and `TFF Split (AM/Lev)` below are already spot-adjusted.",
+            "| Asset | Date | Non-Comm L/S (%L) | Non-Comm Net (Δ / ΔL, ΔS) | 26W/52W NC Idx | TFF/Disagg (Spot-Adj) | Comm Net (Δ) | 52W Comm Idx | OI (Δ) | Spot Bias & Extreme |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for sym, d in cot_data.items():
             ls_str = f"{d['nc_l']/1000:.1f}k / {d['nc_s']/1000:.1f}k ({d['nc_long_pct']:.0f}%L)"
             net_str = f"{d['nc_net']:+,.0f} ({d['nc_delta']:+,.0f} | {fmt_k(d['nc_dl'])}L,{fmt_k(d['nc_ds'])}S)"
-            nc_idx_s = f"{d['nc_idx52']:.0f}%" if d["nc_idx52"] is not None else "N/A"
+            idx26_s = f"{d['nc_idx26']:.0f}%" if d.get("nc_idx26") is not None else "N/A"
+            idx52_s = f"{d['nc_idx52']:.0f}%" if d["nc_idx52"] is not None else "N/A"
+            nc_idx_s = f"{idx26_s} / {idx52_s}"
+            tff_s = d.get("tff_split", "N/A")
             c_str = f"{d['c_net']:+,.0f} ({d['c_delta']:+,.0f})"
             c_idx_s = f"{d['c_idx52']:.0f}%" if d["c_idx52"] is not None else "N/A"
             oi_str = f"{d['oi']:,.0f} ({d['oi_delta']:+,.0f})"
             lines.append(
-                f"| **{sym}** | `{d['date']}` | {ls_str} | {net_str} | {nc_idx_s} | {c_str} | {c_idx_s} | {oi_str} | {d['spot_bias']} / {d['ext_tag']} |"
+                f"| **{sym}** | `{d['date']}` | {ls_str} | {net_str} | {nc_idx_s} | {tff_s} | {c_str} | {c_idx_s} | {oi_str} | {d['spot_bias']} / {d['ext_tag']} |"
             )
 
     if mss_rows:
