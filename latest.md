@@ -1,29 +1,60 @@
 # MASAD AI-READY MARKET FEED (UTC)
-- **Updated:** `2026-12-12 17:37 UTC` | `2026-12-12 19:37 GMT+2`
+- **Updated:** `2026-12-13 08:12 UTC` | `2026-12-13 10:12 GMT+2`
 - **Tradeable Universe (Execution):** `EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, GOLD, SILVER` (Top 2 Strongest Setups)
 - **Full 15 Analytical Crosses (21-Pair 7-CCY Basket):** `EURGBP, EURJPY, GBPJPY, EURAUD, AUDJPY, EURCAD, EURCHF, GBPAUD, GBPCAD, GBPCHF, AUDCAD, AUDCHF, CADJPY, CHFJPY, CADCHF`
 - **Intermarket Reference:** `USDX, VIX, US500, US10Y, IEF`
 - **Deep Analysis Depth (EURUSD Ref):** `MN1 (250/250)`, `W1 (800/800)`, `D1 (3500/3500)`, `H4 (3500/3500)`, `H1 (3500/3500)`, `M15 (3500/3500)`, `M5 (3500/3500)`
 
 ## 1. Upcoming Economic Calendar (High & Medium)
-- No upcoming High/Medium events.
+| Time UTC | CCY | Impact | Event | Actual (Surprise) | Forecast | Prev |
+|---|---|---|---|---|---|---|
+| 12-14 13:30 | **CAD** | High | CPI m/m | - | -0.4% | 0.2% |
+| 12-14 13:30 | **CAD** | High | Median CPI y/y | - | 2.1% | 2.0% |
+| 12-14 13:30 | **CAD** | High | Trimmed CPI y/y | - | 1.9% | 1.8% |
+| 12-14 13:30 | **CAD** | Medium | Common CPI y/y | - | 2.6% | 2.5% |
+| 12-15 07:00 | **GBP** | High | Unemployment Rate | - | 4.6% | 4.6% |
+| 12-15 07:00 | **GBP** | Medium | Average Earnings Index 3m/y | - | 3.4% | 3.6% |
+| 12-15 13:30 | **USD** | High | Core PPI m/m | - | 0.2% | 0.3% |
+| 12-15 13:30 | **USD** | High | PPI m/m | - | -0.2% | 0.3% |
+| 12-15 19:20 | **CAD** | Medium | BOC Gov Macklem Speaks | - | - | - |
+| 12-16 07:00 | **GBP** | High | CPI y/y | - | 3.7% | 3.6% |
+| 12-16 08:15 | **EUR** | Medium | French Flash Manufacturing PMI | - | 48.0 | 47.9 |
+| 12-16 08:15 | **EUR** | Medium | French Flash Services PMI | - | 48.1 | 46.6 |
+| 12-16 08:30 | **EUR** | Medium | German Flash Manufacturing PMI | - | 54.8 | 55.0 |
+| 12-16 08:30 | **EUR** | Medium | German Flash Services PMI | - | 54.7 | 54.0 |
+| 12-16 09:30 | **GBP** | Medium | Flash Manufacturing PMI | - | 52.9 | 52.7 |
+| 12-16 09:30 | **GBP** | Medium | Flash Services PMI | - | 53.0 | 52.0 |
+| 12-16 13:30 | **USD** | High | Core Retail Sales m/m | - | -0.1% | 0.6% |
+| 12-16 13:30 | **USD** | High | Retail Sales m/m | - | 0.0% | 0.2% |
+| 12-17 00:30 | **AUD** | High | Employment Change | - | 20.5K | -43.5K |
+| 12-17 00:30 | **AUD** | High | Unemployment Rate | - | 4.9% | 4.9% |
+| 12-17 11:15 | **EUR** | Medium | EU Economic Summit | - | - | - |
+| 12-17 12:00 | **GBP** | High | Monetary Policy Summary | - | - | - |
+| 12-17 12:00 | **GBP** | High | MPC Official Bank Rate Votes | - | 6-0-3 | 9-0-0 |
+| 12-17 12:00 | **GBP** | High | Official Bank Rate | - | 4.25% | 4.00% |
+| 12-17 13:15 | **EUR** | High | Main Refinancing Rate | - | 2.90% | 2.65% |
+| 12-17 13:15 | **EUR** | High | Monetary Policy Statement | - | - | - |
+| 12-17 13:30 | **USD** | Medium | Philly Fed Manufacturing Index | - | 11.8 | 6.3 |
+| 12-17 13:45 | **EUR** | High | ECB Press Conference | - | - | - |
+| 12-18 03:30 | **JPY** | High | BOJ Policy Rate | - | <1.50% | <1.25% |
+| 12-18 03:30 | **JPY** | High | Monetary Policy Statement | - | - | - |
 
 ## 2. Full 7-Currency Strength Basket (21 Pairs) & Upgraded Top Majors
 | Currency Index | Pairs | M15 (4H) | H1 (24H) | H4 (5D) | D1 (20D) | Basket Bias |
 |---|---|---|---|---|---|---|
-| **AUD Index** | 6/6 | -0.03% | +0.27% | -0.31% | -2.46% | 🟡🟢 Bullish |
-| **CHF Index** | 6/6 | +0.00% | +0.15% | -0.67% | -1.20% | 🟡🟢 Bullish |
+| **AUD Index** | 6/6 | -0.03% | +0.27% | -0.31% | -2.45% | 🟡🟢 Bullish |
+| **CHF Index** | 6/6 | +0.00% | +0.15% | -0.67% | -1.24% | 🟡🟢 Bullish |
 | **EUR Index** | 6/6 | +0.03% | +0.01% | +0.28% | -0.56% | ⚪ Neutral |
-| **CAD Index** | 6/6 | -0.05% | -0.00% | -0.47% | +1.18% | ⚪ Neutral |
-| **GBP Index** | 6/6 | +0.10% | -0.09% | +0.16% | -0.50% | 🟠 Bearish |
+| **CAD Index** | 6/6 | -0.05% | -0.00% | -0.47% | +1.20% | ⚪ Neutral |
+| **GBP Index** | 6/6 | +0.10% | -0.09% | +0.16% | -0.47% | 🟠 Bearish |
 | **JPY Index** | 6/6 | -0.03% | -0.12% | +0.25% | +1.31% | 🟠 Bearish |
-| **USD Index** | 6/6 | -0.02% | -0.22% | +0.75% | +2.24% | 🟠 Bearish |
+| **USD Index** | 6/6 | -0.02% | -0.22% | +0.75% | +2.21% | 🟠 Bearish |
 
 **Top Tradeable Majors Ranked by 3-in-1 Hybrid Engine (A1: H4 ER + HTF FVG | A2: MTF Strength + Breakout | A3: ICT/ZAIN ZAKI Sweep + D1 Bias + SMT):**
 - **BUY USDCHF** — Total `69/100` (`A1:+35` `A2:+12` `A3:+22`) | H4 ER `0.299` | FVG `H4 BULL (0.5x ATR)` | Sweep `Swept Asian Low (SSL)` | D1 `🟢 Body>PrevH` | ADR `0%`
+- **SELL GBPUSD** — Total `61/100` (`A1:+30` `A2:+9` `A3:+22`) | H4 ER `0.322` | FVG `H4 BEAR (0.8x ATR)` | Sweep `Swept Asian High (BSL)` | D1 `🔴 Body<PrevL` | ADR `0%`
 - **SELL AUDUSD** — Total `58/100` (`A1:+14` `A2:+22` `A3:+22`) | H4 ER `0.143` | FVG `H4 BULL (1.5x ATR)` | Sweep `Swept Asian High (BSL)` | D1 `🔴 Body<PrevL` | ADR `0%`
 - **BUY USDCAD** — Total `51/100` (`A1:+20` `A2:+9` `A3:+22`) | H4 ER `0.410` | FVG `H4 BULL (5.8x ATR)` | Sweep `Swept Asian Low (SSL)` | D1 `🟢 Body>PrevH` | ADR `0%`
-- **BUY USDJPY** — Total `39/100` (`A1:+35` `A2:-13` `A3:+17`) | H4 ER `0.321` | FVG `INSIDE W1 BEAR` | Sweep `Swept Asian Low (SSL)` | D1 `⚪ Inside/Wick` | ADR `100%` | SMT✓
 
 ## 3. Quant Snapshot (H1 Ref — Deep History EMA200 & Extension)
 | Asset | Last UTC | Close | Chg | RSI14 | ATR14 | EMA20 | EMA50 | EMA200 | 50-Bar Pos% | Ext(ATR) |
@@ -54,20 +85,20 @@
 | **USDX** | `2026-12-11 21:00` | 105.493 | -0.02% | 56.6 | 0.113 | 105.412 | 105.254 | 104.855 | 79.6% | +0.72x |
 | **VIX** | `2026-12-11 21:00` | 23.25 | -1.57% | 45.2 | 1.21 | 24.08 | 23.44 | 22.91 | 41.7% | -0.69x |
 | **US500** | `2026-12-11 20:30` | 7065.27 | +0.01% | 35.4 | 36.85 | 7123.74 | 7193.98 | 7349.23 | 9.2% | -1.59x |
-| **US10Y** | `2026-12-11 19:20` | 4.883 | -0.16% | 33.9 | 0.028 | 4.918 | 4.956 | 4.992 | 12.3% | -1.25x |
+| **US10Y** | `2026-12-11 19:20` | 4.883 | -0.16% | 33.9 | 0.03 | 4.918 | 4.956 | 4.992 | 12.3% | -1.17x |
 | **IEF** | `2026-12-11 20:30` | 91.71 | -0.09% | 61.5 | 0.155 | 91.539 | 91.288 | 91.071 | 83.1% | +1.10x |
 
 ## 4. MTF Alignment, ADX(14), ER(20), TTM Squeeze & ATR Ratio
 | Asset | MN1 | W1 | D1 | H4 | H1 | D1 ADX (+DI/-DI) | H4 ER | H1 / M15 Squeeze | M15 ATR Ratio |
 |---|---|---|---|---|---|---|---|---|---|
 | **EURUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 46.2 (+7.0/-27.3) | 0.309 | ⚪ Normal / ⚪ Normal | 0.80 ⚖️Norm |
-| **GBPUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 45.0 (+8.6/-28.8) | 0.322 | ⚪ Normal / ⚪ Normal | 0.82 ⚖️Norm |
+| **GBPUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 45.7 (+8.5/-28.5) | 0.322 | ⚪ Normal / ⚪ Normal | 0.82 ⚖️Norm |
 | **USDJPY** | BULL | BULL | BULL | BULL | BULL | 18.4 (+23.7/-11.4) | 0.321 | ⚪ Normal / 🟡 SQZ ON (4b) | 1.12 ⚖️Norm |
 | **AUDUSD** | BEAR | BEAR | BEAR | BEAR | NEUTRAL | 59.6 (+6.8/-32.3) | 0.143 | ⚪ Normal / 🔥 FIRED BEAR | 0.05 🐢Slow |
 | **USDCAD** | BULL | BULL | BULL | BULL | BULL | 24.8 (+23.1/-11.0) | 0.410 | ⚪ Normal / 🟡 SQZ ON (16b) | 0.86 ⚖️Norm |
 | **USDCHF** | BULL | BULL | BULL | BULL | BULL | 32.0 (+26.7/-7.5) | 0.299 | ⚪ Normal / 🟡 SQZ ON (4b) | 0.94 ⚖️Norm |
 | **GOLD** | NEUTRAL | BEAR | BEAR | BEAR | NEUTRAL | 26.6 (+17.4/-23.0) | 0.111 | ⚪ Normal / 🟡 SQZ ON (5b) | 1.07 ⚖️Norm |
-| **SILVER** | NEUTRAL | BEAR | BEAR | BEAR | NEUTRAL | 34.3 (+22.6/-39.4) | 0.122 | ⚪ Normal / ⚪ Normal | 1.18 ⚡Fast |
+| **SILVER** | NEUTRAL | BEAR | BEAR | BEAR | NEUTRAL | 34.2 (+22.2/-37.8) | 0.122 | ⚪ Normal / ⚪ Normal | 1.18 ⚡Fast |
 | **EURGBP** | BEAR | BEAR | BEAR | BEAR | BEAR | 21.0 (+14.5/-15.3) | 0.169 | 🟡 SQZ ON (4b) / 🔥 FIRED BEAR | 1.44 ⚡Fast |
 | **EURJPY** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 24.4 (+16.2/-23.0) | 0.174 | ⚪ Normal / ⚪ Normal | 0.79 ⚖️Norm |
 | **GBPJPY** | BULL | BEAR | BEAR | BEAR | BEAR | 20.2 (+16.9/-20.5) | 0.105 | ⚪ Normal / ⚪ Normal | 1.34 ⚡Fast |
@@ -77,9 +108,9 @@
 | **EURCHF** | BEAR | BULL | BULL | BULL | BULL | 23.4 (+24.1/-14.1) | 0.065 | ⚪ Normal / 🟡 SQZ ON (16b) | 0.73 🐢Slow |
 | **GBPAUD** | BULL | BULL | BULL | BULL | BEAR | 45.3 (+25.7/-8.2) | 0.027 | ⚪ Normal / ⚪ Normal | 0.05 🐢Slow |
 | **GBPCAD** | BULL | BEAR | BEAR | NEUTRAL | NEUTRAL | 30.0 (+15.3/-23.8) | 0.109 | ⚪ Normal / ⚪ Normal | 0.44 🐢Slow |
-| **GBPCHF** | NEUTRAL | BULL | BULL | BULL | BULL | 19.7 (+23.8/-12.3) | 0.159 | ⚪ Normal / ⚪ Normal | 0.37 🐢Slow |
+| **GBPCHF** | BULL | BULL | BULL | BULL | BULL | 19.7 (+23.8/-12.3) | 0.159 | ⚪ Normal / ⚪ Normal | 0.37 🐢Slow |
 | **AUDCAD** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 48.8 (+11.0/-28.7) | 0.057 | 🟡 SQZ ON (14b) / 🟡 SQZ ON (16b) | 0.24 🐢Slow |
-| **AUDCHF** | NEUTRAL | NEUTRAL | BEAR | BULL | BULL | 27.8 (+12.8/-20.0) | 0.076 | 🟡 SQZ ON (15b) / 🟡 SQZ ON (16b) | 0.32 🐢Slow |
+| **AUDCHF** | NEUTRAL | NEUTRAL | NEUTRAL | BULL | BULL | 27.8 (+12.8/-20.0) | 0.076 | 🟡 SQZ ON (15b) / 🟡 SQZ ON (16b) | 0.32 🐢Slow |
 | **CADJPY** | BULL | BEAR | BEAR | BEAR | BEAR | 17.0 (+22.4/-17.1) | 0.190 | 🟡 SQZ ON (15b) / 🟡 SQZ ON (16b) | 0.96 ⚖️Norm |
 | **CHFJPY** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 22.2 (+12.9/-26.2) | 0.189 | ⚪ Normal / 🟡 SQZ ON (7b) | 0.94 ⚖️Norm |
 | **CADCHF** | NEUTRAL | BULL | BULL | BULL | NEUTRAL | 24.5 (+19.1/-10.4) | 0.022 | 🟡 SQZ ON (8b) / 🟡 SQZ ON (16b) | 0.32 🐢Slow |
@@ -105,13 +136,13 @@
 
 ## 6. Unmitigated FVGs (MN1 to M15), OTE Zones & SMT Check
 - **EURUSD:** MN1: BEAR [1.12752-1.13282] CE=1.13017 (26-09-30 23:00) ; BEAR [1.09266-1.11095] CE=1.10181 (26-11-01 00:00) | W1: BEAR [1.10059-1.10254] CE=1.10156 (26-11-16 00:00) ; BEAR [1.09324-1.09545] CE=1.09435 (26-11-23 00:00) | D1: BEAR [1.09266-1.09353] CE=1.09309 (26-11-30 00:00) ; BEAR [1.08483-1.0852] CE=1.08501 (26-12-10 00:00) | H4: BEAR [1.08778-1.09135] CE=1.08956 (26-12-01 12:00) ; BEAR [1.07945-1.0812] CE=1.08032 (26-12-11 12:00) | H1: BEAR [1.0798-1.08096] CE=1.08038 (26-12-11 14:00) ; BULL [1.0784-1.07852] CE=1.07846 (26-12-11 19:00) | M15: BEAR [1.07956-1.08026] CE=1.07991 (26-12-11 14:45) ; BULL [1.07887-1.0791] CE=1.07898 (26-12-11 22:00) | 24H OTE Bear=[1.08182/1.08257/1.08333] | Bull=[1.07968/1.07893/1.07817]
-- **GBPUSD:** MN1: BULL [1.27079-1.27228] CE=1.27154 (25-03-01 00:00) ; BEAR [1.30923-1.31385] CE=1.31154 (26-11-01 00:00) | W1: BEAR [1.3224-1.3344] CE=1.3284 (26-11-09 00:00) ; BEAR [1.31432-1.32093] CE=1.31763 (26-11-16 00:00) | D1: BEAR [1.30923-1.30943] CE=1.30933 (26-11-30 00:00) ; BEAR [1.29727-1.30019] CE=1.29873 (26-12-10 00:00) | H4: BEAR [1.29545-1.3008] CE=1.29812 (26-12-10 12:00) ; BEAR [1.29281-1.2941] CE=1.29346 (26-12-11 12:00) | H1: BEAR [1.29349-1.29455] CE=1.29402 (26-12-11 14:00) ; BULL [1.29114-1.29129] CE=1.29122 (26-12-11 19:00) | M15: BEAR [1.29281-1.29306] CE=1.29293 (26-12-11 15:45) ; BULL [1.29081-1.29127] CE=1.29104 (26-12-11 18:45) | 24H OTE Bear=[1.29447/1.29511/1.29575] | Bull=[1.29266/1.29202/1.29138]
+- **GBPUSD:** MN1: BULL [1.27079-1.27228] CE=1.27154 (25-03-01 00:00) ; BEAR [1.30923-1.31385] CE=1.31154 (26-11-01 00:00) | W1: BEAR [1.3224-1.3344] CE=1.3284 (26-11-09 00:00) ; BEAR [1.31432-1.32093] CE=1.31763 (26-11-16 00:00) | D1: BEAR [1.29727-1.30019] CE=1.29873 (26-12-10 00:00) ; BEAR [1.29179-1.29324] CE=1.29251 (26-12-11 00:00) | H4: BEAR [1.29545-1.3008] CE=1.29812 (26-12-10 12:00) ; BEAR [1.29281-1.2941] CE=1.29346 (26-12-11 12:00) | H1: BEAR [1.29349-1.29455] CE=1.29402 (26-12-11 14:00) ; BULL [1.29114-1.29129] CE=1.29122 (26-12-11 19:00) | M15: BEAR [1.29281-1.29306] CE=1.29293 (26-12-11 15:45) ; BULL [1.29081-1.29127] CE=1.29104 (26-12-11 18:45) | 24H OTE Bear=[1.29447/1.29511/1.29575] | Bull=[1.29266/1.29202/1.29138]
 - **USDJPY:** MN1: BULL [149.935-152.853] CE=151.394 (25-09-30 23:00) ; BULL [158.942-159.506] CE=159.224 (26-11-01 00:00) | W1: BEAR [158.561-162.271] CE=160.416 (26-07-26 23:00) ; BULL [159.587-160.147] CE=159.867 (26-11-30 00:00) | D1: BULL [159.329-159.385] CE=159.357 (26-11-27 00:00) ; BULL [159.764-160.524] CE=160.144 (26-12-01 00:00) | H4: BULL [159.852-160.255] CE=160.053 (26-12-01 12:00) ; BULL [161.299-161.338] CE=161.319 (26-12-11 16:00) | H1: BEAR [161.475-161.533] CE=161.504 (26-12-11 06:00) ; BULL [161.299-161.319] CE=161.309 (26-12-11 16:00) | M15: BULL [161.274-161.275] CE=161.274 (26-12-11 16:30) ; BULL [161.331-161.346] CE=161.339 (26-12-11 17:00) | 24H OTE Bear=[161.423/161.487/161.551] | Bull=[161.242/161.178/161.114]
 - **AUDUSD:** MN1: BEAR [0.66616-0.68954] CE=0.67785 (26-11-01 00:00) | W1: BEAR [0.67795-0.6855] CE=0.68173 (26-11-09 00:00) ; BEAR [0.66807-0.67701] CE=0.67254 (26-11-16 00:00) | D1: BEAR [0.66812-0.67071] CE=0.66942 (26-11-19 00:00) ; BEAR [0.65393-0.65738] CE=0.65565 (26-12-10 00:00) | H4: BEAR [0.65394-0.65681] CE=0.65538 (26-12-10 12:00) ; BULL [0.65053-0.65142] CE=0.65098 (26-12-11 04:00) | H1: BULL [0.64969-0.64973] CE=0.64971 (26-12-11 06:00) ; BULL [0.65003-0.65142] CE=0.65072 (26-12-11 07:00) | M15: BEAR [0.6527-0.65274] CE=0.65272 (26-12-11 21:30) ; BEAR [0.65261-0.65266] CE=0.65264 (26-12-11 21:45) | 24H OTE Bear=[0.65205/0.65251/0.65297] | Bull=[0.65074/0.65028/0.64982]
 - **USDCAD:** W1: BULL [1.40673-1.4077] CE=1.40721 (26-11-02 00:00) ; BULL [1.4124-1.42668] CE=1.41954 (26-11-09 00:00) | D1: BULL [1.42792-1.42872] CE=1.42832 (26-12-09 00:00) ; BULL [1.43058-1.43301] CE=1.43179 (26-12-10 00:00) | H4: BULL [1.42647-1.4275] CE=1.42698 (26-12-09 12:00) | H1: BULL [1.43134-1.4318] CE=1.43157 (26-12-10 13:00) ; BEAR [1.43752-1.4395] CE=1.43851 (26-12-11 07:00) | M15: BULL [1.43452-1.4349] CE=1.43471 (26-12-11 13:00) | 24H OTE Bear=[1.43797/1.43871/1.43944] | Bull=[1.43589/1.43515/1.43442]
 - **USDCHF:** MN1: BEAR [0.84733-0.8756] CE=0.86147 (25-03-31 23:00) ; BULL [0.79063-0.80079] CE=0.79571 (26-05-31 23:00) | W1: BULL [0.82526-0.83711] CE=0.83119 (26-11-09 00:00) ; BULL [0.844-0.85037] CE=0.84718 (26-11-30 00:00) | D1: BULL [0.83726-0.83833] CE=0.8378 (26-11-30 00:00) ; BULL [0.84307-0.84458] CE=0.84383 (26-12-01 00:00) | H4: BULL [0.86043-0.86065] CE=0.86054 (26-12-11 12:00) ; BULL [0.86223-0.86237] CE=0.8623 (26-12-11 16:00) | H1: BULL [0.85924-0.86013] CE=0.85969 (26-12-11 13:00) ; BULL [0.86215-0.8623] CE=0.86223 (26-12-11 17:00) | M15: BULL [0.86222-0.86223] CE=0.86223 (26-12-11 17:15) ; BULL [0.86294-0.863] CE=0.86297 (26-12-11 22:00) | 24H OTE Bear=[0.86148/0.86234/0.86321] | Bull=[0.85904/0.85818/0.85731]
 - **GOLD:** MN1: BULL [3534.1-3842.8] CE=3688.45 (25-09-01 04:00) ; BEAR [3881.2-4143.1] CE=4012.15 (26-10-01 04:00) | W1: BEAR [4488.8-4495] CE=4491.9 (26-08-31 04:00) ; BEAR [4233.7-4278.3] CE=4256 (26-09-28 04:00) | D1: BEAR [3927.2-3989.6] CE=3958.4 (26-11-12 05:00) ; BULL [3588.9-3634.6] CE=3611.75 (26-11-27 05:00) | H4: BULL [3627.9-3637.2] CE=3632.55 (26-12-02 04:00) ; BULL [3644.6-3655.8] CE=3650.2 (26-12-02 08:00) | H1: BULL [3691.1-3720.2] CE=3705.65 (26-12-11 07:00) ; BULL [3729.5-3731.6] CE=3730.55 (26-12-11 16:00) | M15: BULL [3723.2-3727] CE=3725.1 (26-12-11 16:00) ; BULL [3728.8-3732] CE=3730.4 (26-12-11 16:15) | 24H OTE Bear=[3724.8/3733.36/3741.93] | Bull=[3700.6/3692.04/3683.47]
-- **SILVER:** MN1: BEAR [62.88-71.97] CE=67.425 (26-06-01 04:00) ; BEAR [46.415-60] CE=53.207 (26-10-01 04:00) | W1: BEAR [47.83-48.55] CE=48.19 (26-11-09 05:00) ; BEAR [44.3-48.36] CE=46.33 (26-11-16 05:00) | D1: BULL [40.052-42.5] CE=41.276 (26-11-27 05:00) ; BEAR [43.485-45.115] CE=44.3 (26-12-10 05:00) | H4: BEAR [44.79-45.045] CE=44.918 (26-12-10 12:00) | H1: BULL [43.255-43.39] CE=43.323 (26-12-11 16:00) ; BULL [43.575-43.605] CE=43.59 (26-12-11 17:00) | M15: BULL [43.205-43.32] CE=43.263 (26-12-11 16:15) ; BULL [43.565-43.615] CE=43.59 (26-12-11 17:45) | 24H OTE Bear=[43.77/43.943/44.117] | Bull=[43.28/43.107/42.933]
+- **SILVER:** MN1: BEAR [62.88-71.97] CE=67.425 (26-06-01 04:00) ; BEAR [46.415-60] CE=53.207 (26-10-01 04:00) | W1: BEAR [47.83-48.55] CE=48.19 (26-11-09 05:00) ; BEAR [44.3-48.36] CE=46.33 (26-11-16 05:00) | D1: BULL [40.052-42.5] CE=41.276 (26-11-27 05:00) ; BEAR [44.545-45.115] CE=44.83 (26-12-10 05:00) | H4: BEAR [44.79-45.045] CE=44.918 (26-12-10 12:00) | H1: BULL [43.255-43.39] CE=43.323 (26-12-11 16:00) ; BULL [43.575-43.605] CE=43.59 (26-12-11 17:00) | M15: BULL [43.205-43.32] CE=43.263 (26-12-11 16:15) ; BULL [43.565-43.615] CE=43.59 (26-12-11 17:45) | 24H OTE Bear=[43.77/43.943/44.117] | Bull=[43.28/43.107/42.933]
 - **EURGBP:** MN1: BEAR [0.8618-0.86197] CE=0.86189 (26-05-31 23:00) ; BEAR [0.83905-0.85057] CE=0.84481 (26-09-30 23:00) | W1: BEAR [0.8499-0.85284] CE=0.85137 (26-09-27 23:00) | D1: BEAR [0.84276-0.84511] CE=0.84393 (26-10-15 23:00) ; BEAR [0.8396-0.84059] CE=0.8401 (26-10-19 23:00) | H1: BULL [0.8338-0.83388] CE=0.83384 (26-12-11 00:00) ; BEAR [0.83457-0.83486] CE=0.83472 (26-12-11 21:00) | M15: BEAR [0.8357-0.8358] CE=0.83575 (26-12-11 11:15) ; BEAR [0.83457-0.83479] CE=0.83468 (26-12-11 21:45) | 24H OTE Bear=[0.83524/0.8355/0.83576] | Bull=[0.8345/0.83424/0.83398]
 - **USDX:** MN1: BULL [100.08-101.45] CE=100.765 (26-09-01 04:00) ; BULL [102.95-103.94] CE=103.445 (26-11-01 04:00) | W1: BULL [102.36-103.33] CE=102.845 (26-11-09 05:00) ; BULL [103.44-103.48] CE=103.46 (26-11-16 05:00) | D1: BULL [102.96-103.06] CE=103.01 (26-11-12 05:00) ; BULL [103.24-103.33] CE=103.285 (26-11-13 05:00) | H4: BULL [104.232-104.548] CE=104.39 (26-12-01 12:00) ; BULL [105.304-105.4] CE=105.352 (26-12-11 12:00) | H1: BULL [105.192-105.252] CE=105.222 (26-12-11 13:00) ; BULL [105.301-105.369] CE=105.335 (26-12-11 14:00) | M15: BULL [105.353-105.398] CE=105.375 (26-12-11 14:45) ; BULL [105.466-105.476] CE=105.471 (26-12-11 17:00) | 24H OTE Bear=[105.417/105.481/105.545] | Bull=[105.237/105.173/105.109]
 - **EURUSD vs GBPUSD (24H H1):** Highs `12-11 10:00` vs `12-11 10:00` (Synced Highs) | Lows `12-10 23:00` vs `12-11 04:00` (⚠️ SMT Low Timing Split)
@@ -125,13 +156,13 @@
 | Asset | PMH | PML | PWH | PWL | PDH | PDL | Curr H | Curr L | Prev D1 Bias |
 |---|---|---|---|---|---|---|---|---|---|
 | **EURUSD** | 1.12752 | 1.0866 | 1.09324 | 1.07916 | 1.08905 | 1.07818 | 1.08483 | 1.07648 | ⚪ Inside/Wick |
-| **GBPUSD** | 1.35024 | 1.30132 | 1.30953 | 1.29199 | 1.30499 | 1.29324 | 1.29727 | 1.28972 | ⚪ Inside/Wick |
+| **GBPUSD** | 1.35024 | 1.30132 | 1.30953 | 1.29199 | 1.29727 | 1.28972 | 1.29179 | 1.29179 | 🔴 Body<PrevL |
 | **USDJPY** | 160.176 | 157.419 | 161.46 | 159.385 | 161.716 | 160.748 | 161.704 | 160.984 | ⚪ Inside/Wick |
 | **AUDUSD** | 0.7036 | 0.65598 | 0.66616 | 0.655 | 0.65393 | 0.64841 | 0.65261 | 0.65261 | 🔴 Body<PrevL |
 | **USDCAD** | 1.43738 | 1.39302 | 1.42892 | 1.41796 | 1.4412 | 1.43301 | 1.4382 | 1.4382 | 🟢 Body>PrevH |
 | **USDCHF** | 0.84428 | 0.81289 | 0.85442 | 0.83661 | 0.86532 | 0.85534 | 0.8625 | 0.8625 | 🟢 Body>PrevH |
 | **GOLD** | 4259 | 3879.3 | 3821.8 | 3594.8 | 3867.1 | 3702.9 | 3763.1 | 3662.3 | ⚪ Inside/Wick |
-| **SILVER** | 61.615 | 48.885 | 46.415 | 42 | 45.15 | 43.505 | 43.485 | 42.245 | 🔴 Body<PrevL |
+| **SILVER** | 61.615 | 48.885 | 46.415 | 42 | 45.15 | 43.505 | 44.545 | 42.505 | 🔴 Body<PrevL |
 | **EURGBP** | 0.83905 | 0.82627 | 0.83611 | 0.82696 | 0.83498 | 0.83306 | 0.83632 | 0.8337 | ⚪ Inside/Wick |
 | **EURJPY** | 178.465 | 173.289 | 175.469 | 173.439 | 175.425 | 174.314 | 174.807 | 173.768 | ⚪ Inside/Wick |
 | **GBPJPY** | 213.752 | 207.081 | 210.404 | 207.696 | 210.205 | 208.991 | 209.066 | 208.261 | ⚪ Inside/Wick |
@@ -157,13 +188,13 @@
 | Asset | Today Range | ADR10 | Consumed% |
 |---|---|---|---|
 | **EURUSD** | 83.5 pips | 58.4 pips | 143% |
-| **GBPUSD** | 75.5 pips | 63.6 pips | 119% |
+| **GBPUSD** | 0.0 pips | 67.1 pips | 0% |
 | **USDJPY** | 72.0 pips | 72.3 pips | 100% |
 | **AUDUSD** | 0.0 pips | 49.6 pips | 0% |
 | **USDCAD** | 0.0 pips | 68.4 pips | 0% |
 | **USDCHF** | 0.0 pips | 67.1 pips | 0% |
 | **GOLD** | 1008.0 pips | 1170.5 pips | 86% |
-| **SILVER** | 124.0 pips | 193.4 pips | 64% |
+| **SILVER** | 204.0 pips | 193.4 pips | 105% |
 | **EURGBP** | 26.2 pips | 23.5 pips | 112% |
 | **EURJPY** | 103.9 pips | 80.9 pips | 128% |
 | **GBPJPY** | 80.5 pips | 113.7 pips | 71% |
@@ -224,32 +255,32 @@
 | **VIX** | `2026-12-08` | 80.5k / 108.7k (43%L) | -28,156 (-573 | -13.5kL,-13.0kS) | 99% / 90% | AM:+36.9k(-19.4k) / Lev:-23.5k(+12.1k) | +33,598 (+3,754) | 15% | 313,638 (-4,916) | 🔴 Spot BEAR (Long Liq) / 🔥Crowded-BULL |
 | **US10Y** | `2026-12-08` | 893.3k / 1719.5k (34%L) | -826,190 (+53,856 | +102.7kL,+48.8kS) | 94% / 48% | AM:+3225.0k(-22.0k) / Lev:-2617.4k(-148.9k) | +727,446 (-89,163) | 46% | 6,314,309 (+57,872) | 🟢 Spot BULL (Fresh Longs) / Mid |
 
-## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)
-| Asset | M15 Closed Trigger | M5 Closed Trigger |
-|---|---|---|
-| **EURUSD** | 🟢 BULL MSS (> 1.07898) | ⚪ No Shift (Range 1.07863–1.0791) |
-| **GBPUSD** | ⚪ No Shift (Range 1.29094–1.29206) | ⚪ No Shift (Range 1.29157–1.29206) |
-| **USDJPY** | ⚪ No Shift (Range 161.348–161.424) | 🟡🟢 BULL CISD (> 161.398) |
-| **AUDUSD** | ⚪ No Shift (Range 0.65232–0.653) | ⚪ No Shift (Range 0.65257–0.65261) |
-| **USDCAD** | ⚪ No Shift (Range 1.4369–1.43842) | ⚪ No Shift (Range 1.437–1.43842) |
-| **USDCHF** | ⚪ No Shift (Range 0.86237–0.86315) | ⚪ No Shift (Range 0.86237–0.8631) |
-| **GOLD** | 🟡🟢 BULL CISD (> 3743.7) | ⚪ No Shift (Range 3741.6–3754) |
-| **SILVER** | 🟢 BULL MSS (> 43.915) | ⚪ No Shift (Range 43.68–43.99) |
-| **EURGBP** | 🟠 BEAR CISD (< 0.83488) | ⚪ No Shift (Range 0.83407–0.83493) |
-| **USDX** | 🟡🟢 BULL CISD (> 105.489) | 🟡🟢 BULL CISD (> 105.482) |
+## 11. Live H1 (Sweep+FVG 50% Limit) & M15/M5 Entry Trigger Detector (Majors & Metals)
+| Asset | H1 Sweep + FVG 50% Limit | M15 Closed Trigger | M5 Closed Trigger |
+|---|---|---|---|
+| **EURUSD** | None | 🟢 BULL MSS (> 1.07898) | ⚪ No Shift (Range 1.07863–1.0791) |
+| **GBPUSD** | None | ⚪ No Shift (Range 1.29094–1.29206) | ⚪ No Shift (Range 1.29157–1.29206) |
+| **USDJPY** | None | ⚪ No Shift (Range 161.348–161.424) | 🟡🟢 BULL CISD (> 161.398) |
+| **AUDUSD** | None | ⚪ No Shift (Range 0.65232–0.653) | ⚪ No Shift (Range 0.65257–0.65261) |
+| **USDCAD** | None | ⚪ No Shift (Range 1.4369–1.43842) | ⚪ No Shift (Range 1.437–1.43842) |
+| **USDCHF** | None | ⚪ No Shift (Range 0.86237–0.86315) | ⚪ No Shift (Range 0.86237–0.8631) |
+| **GOLD** | None | 🟡🟢 BULL CISD (> 3743.7) | ⚪ No Shift (Range 3741.6–3754) |
+| **SILVER** | None | 🟢 BULL MSS (> 43.915) | ⚪ No Shift (Range 43.68–43.99) |
+| **EURGBP** | None | 🟠 BEAR CISD (< 0.83488) | ⚪ No Shift (Range 0.83407–0.83493) |
+| **USDX** | None | 🟡🟢 BULL CISD (> 105.489) | 🟡🟢 BULL CISD (> 105.482) |
 
 ## 12. Council Extended Metrics (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
-- **Extra Macro:** US100: `26322.50 (+1.18%)` | BTC: `47902.31 (+2.07%)` | OIL: `77.20 (-5.75%)` | COPPER: `5.39 (-1.57%)`
+- **Extra Macro:** US10Y: `4.883% (-0.046)` | US02Y: `N/A` | US30Y: `5.267% (-0.036)` | US100: `26322.50 (+1.18%)` | BTC: `48510.84 (+1.91%)` | OIL: `77.20 (-5.75%)` | COPPER: `5.46 (-0.20%)`
 | Asset | Seasonality | ATRx (Risk Cap) | Daily CPR | VWAP/TWAP | Quarters Theory | PA (D1 / H4) | Weinstein Stage |
 |---|---|---|---|---|---|---|---|
 | **EURUSD** | Bullish (70.0%) | 1.80 (⚠️50%) | Below [1.08361–1.08735] | Below TWAP (1.07960) | Q=1.0750 (Overshoot +0.0012) | Doji+BullPin / Doji+BullPin | Stage 4 (Down) |
-| **GBPUSD** | Bullish (60.0%) | 2.09 (⚠️50%) | Below [1.29912–1.30307] | Below TWAP (1.29268) | Q=1.2900 (Overshoot +0.0008) | Doji+BullPin / Normal | Stage 4 (Down) |
+| **GBPUSD** | Bullish (60.0%) | 0.15 (🟢100%) | Inside [1.29168–1.29350] | Below TWAP (1.29268) | Q=1.2925 (Undershoot -0.0007) | Doji+BearPin / Normal | Stage 4 (Down) |
 | **USDJPY** | Neutral (50.0%) | 0.88 (🟢100%) | Above [161.140–161.232] | Above TWAP (161.355) | Q=161.500 (Overshoot +0.060) | Doji+BearPin / Normal | Stage 2 (Up) |
 | **AUDUSD** | Bullish (70.0%) | 0.59 (🟢100%) | Above [0.64990–0.65117] | Above TWAP (0.65179) | Q=0.6525 (Hesitation +0.0001) | Doji+BearPin / InsideBar+BearPin | Stage 4 (Down) |
 | **USDCAD** | Bearish (40.0%) | 0.32 (🟢100%) | Inside [1.43710–1.43949] | Above TWAP (1.43756) | Q=1.4375 (Overshoot +0.0007) | Doji+BullPin / InsideBar+BullPin | Stage 2 (Up) |
 | **USDCHF** | Bearish (20.0%) | 0.34 (🟢100%) | Inside [0.86033–0.86348] | Above TWAP (0.86172) | Q=0.8625 (Hesitation +0.0000) | Doji+BullPin / Normal | Stage 2 (Up) |
 | **GOLD** | Bullish (80.0%) | 0.80 (🟢100%) | Below [3758.87–3785.00] | Above VWAP (3723.19) | Q=3750.00 (Undershoot -6.30) | BearEngulf / InsideBar | Stage 4 (Down) |
-| **SILVER** | Bullish (70.0%) | 0.84 (🟢100%) | Below [44.044–44.328] | Above VWAP (43.440) | Q=43.25 (Hesitation +0.04) | Normal / InsideBar | Stage 4 (Down) |
+| **SILVER** | Bullish (70.0%) | 1.02 (🟢100%) | Below [44.044–44.328] | Above VWAP (43.440) | Q=43.75 (Undershoot -0.07) | Normal / InsideBar | Stage 4 (Down) |
 
 ## 13. Phase 2 Advisory (Fresh S&D Zones, Harmonic/Elliott PRZ, RSI BAMM, CBDR-SD & Equity PCR — Zero Entry VETO)
 - **SPY Put/Call Ratio (PCR):** `1.12 (Neutral, exp 2026-12-14)` *(Advisory Context Only — Does NOT block entries)*
@@ -1924,7 +1955,6 @@ time,open,high,low,close,tick_volume
 ### GBPUSD_D1 (exported 250 of 3500 analyzed bars)
 ```csv
 time,open,high,low,close,tick_volume
-2025-12-26 00:00:00,1.35071,1.35267,1.34778,1.35089,0
 2025-12-29 00:00:00,1.35007,1.35135,1.34713,1.34973,0
 2025-12-30 00:00:00,1.35099,1.35302,1.34517,1.3511,0
 2025-12-31 00:00:00,1.34678,1.34765,1.34034,1.34672,0
@@ -2174,6 +2204,7 @@ time,open,high,low,close,tick_volume
 2026-12-09 00:00:00,1.30142,1.30617,1.30019,1.30164,0
 2026-12-10 00:00:00,1.30496,1.30499,1.29324,1.30504,0
 2026-12-11 00:00:00,1.29126,1.29727,1.28972,1.29077,0
+2026-12-12 00:00:00,1.29179,1.29179,1.29179,1.29179,0
 ```
 
 ### GBPUSD_H4 (exported 250 of 3500 analyzed bars)
@@ -5103,7 +5134,7 @@ time,open,high,low,close,tick_volume
 2026-12-09 00:00:00,0.65761,0.6613,0.65738,0.6577,0
 2026-12-10 00:00:00,0.65989,0.66004,0.65211,0.66008,0
 2026-12-11 00:00:00,0.64957,0.65393,0.64841,0.64927,0
-2026-12-12 00:00:00,0.65261,0.65261,0.65261,0.65261,0
+2026-12-13 00:00:00,0.65261,0.65261,0.65261,0.65261,0
 ```
 
 ### AUDUSD_H4 (exported 250 of 3500 analyzed bars)
@@ -6568,7 +6599,7 @@ time,open,high,low,close,tick_volume
 2026-12-09 00:00:00,1.42489,1.43058,1.42155,1.42473,0
 2026-12-10 00:00:00,1.42903,1.4401,1.42872,1.42895,0
 2026-12-11 00:00:00,1.44026,1.4412,1.43301,1.44069,0
-2026-12-12 00:00:00,1.4382,1.4382,1.4382,1.4382,0
+2026-12-13 00:00:00,1.4382,1.4382,1.4382,1.4382,0
 ```
 
 ### USDCAD_H4 (exported 250 of 3500 analyzed bars)
@@ -8033,7 +8064,7 @@ time,open,high,low,close,tick_volume
 2026-12-09 00:00:00,0.85604,0.85633,0.8533,0.85581,0
 2026-12-10 00:00:00,0.85343,0.86419,0.85109,0.85341,0
 2026-12-11 00:00:00,0.86478,0.86532,0.85534,0.86505,0
-2026-12-12 00:00:00,0.8625,0.8625,0.8625,0.8625,0
+2026-12-13 00:00:00,0.8625,0.8625,0.8625,0.8625,0
 ```
 
 ### USDCHF_H4 (exported 250 of 3500 analyzed bars)
@@ -9498,7 +9529,7 @@ time,open,high,low,close,tick_volume
 2026-12-08 05:00:00,3805.2,3826.3,3778.9,3797.1,94572
 2026-12-09 05:00:00,3784.1,3881.2,3740,3801.8,208138
 2026-12-10 05:00:00,3857.7,3867.1,3702.9,3745.8,173549
-2026-12-11 05:00:00,3704.9,3763.1,3662.3,3743.7,173549
+2026-12-11 05:00:00,3704.9,3763.1,3662.3,3743.7,123580
 ```
 
 ### GOLD_H4 (exported 250 of 3500 analyzed bars)
@@ -10963,7 +10994,7 @@ time,open,high,low,close,tick_volume
 2026-12-08 05:00:00,44.965,45.105,44.655,44.924,569
 2026-12-09 05:00:00,45.8,46.055,45.115,45.467,123
 2026-12-10 05:00:00,45.15,45.15,43.505,43.903,184
-2026-12-11 05:00:00,42.68,43.485,42.245,43.292,184
+2026-12-11 05:00:00,43.17,44.545,42.505,43.682,50317
 ```
 
 ### SILVER_H4 (exported 250 of 3500 analyzed bars)
