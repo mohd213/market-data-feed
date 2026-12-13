@@ -610,7 +610,7 @@ def nearest_htf_fvg_dist_atr(frames: dict, last_c: float, atr_h1: float) -> tupl
     return best_dist, best_label
 
 
-def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
+def detect_mss_cisd(df: pd.DataFrame, dec: int, asset: str | None = None, check_sl_guard: bool = False) -> str:
     if df is None or len(df) < 20:
         return "N/A"
     sub_atr = df.iloc[:-1].tail(25).reset_index(drop=True)
@@ -637,20 +637,114 @@ def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
     elif body_ratio < 0.45:
         disp_tag = " (Weak)"
 
+    def _sl_guard(direction: str) -> str:
+        if not check_sl_guard or not asset:
+            return ""
+        mult, _ = PIP_MULTIPLIERS.get(asset, (10000, "pips"))
+        dist_p = abs(swing_hi - last_c) * mult if direction == "BEAR" else abs(last_c - swing_lo) * mult
+        flag = "✅SL_OK" if dist_p >= 10.0 else "⚠️SL<10p"
+        return f" [{dist_p:.1f}p {flag}]"
+
     up_bars = prev_window[prev_window["close"] > prev_window["open"]]
     dn_bars = prev_window[prev_window["close"] < prev_window["open"]]
     last_up_open = float(up_bars["open"].iloc[-1]) if not up_bars.empty else None
     last_dn_open = float(dn_bars["open"].iloc[-1]) if not dn_bars.empty else None
 
     if last_c < swing_lo and body >= avg_body * 0.8:
-        return f"🔴 BEAR MSS{disp_tag} (< {fmt_num(swing_lo, dec)})"
+        return f"🔴 BEAR MSS{disp_tag} (< {fmt_num(swing_lo, dec)}){_sl_guard('BEAR')}"
     if last_c > swing_hi and body >= avg_body * 0.8:
-        return f"🟢 BULL MSS{disp_tag} (> {fmt_num(swing_hi, dec)})"
+        return f"🟢 BULL MSS{disp_tag} (> {fmt_num(swing_hi, dec)}){_sl_guard('BULL')}"
     if last_up_open is not None and last_c < last_up_open and last_c < last_o:
-        return f"🟠 BEAR CISD{disp_tag} (< {fmt_num(last_up_open, dec)})"
+        return f"🟠 BEAR CISD{disp_tag} (< {fmt_num(last_up_open, dec)}){_sl_guard('BEAR')}"
     if last_dn_open is not None and last_c > last_dn_open and last_c > last_o:
-        return f"🟡🟢 BULL CISD{disp_tag} (> {fmt_num(last_dn_open, dec)})"
+        return f"🟡🟢 BULL CISD{disp_tag} (> {fmt_num(last_dn_open, dec)}){_sl_guard('BULL')}"
     return f"⚪ No Shift (Range {fmt_num(swing_lo, dec)}–{fmt_num(swing_hi, dec)})"
+
+
+def detect_ifvg_ob(df: pd.DataFrame, asset: str, dec: int) -> str:
+    """Detect Inversion FVG (IFVG) and unmitigated Institutional Order Block (OB) with SL >= 10p guard."""
+    if df is None or len(df) < 25:
+        return "None"
+    sub = df.iloc[:-1].tail(32).reset_index(drop=True)
+    o = sub["open"].to_numpy(float)
+    h = sub["high"].to_numpy(float)
+    l = sub["low"].to_numpy(float)
+    c = sub["close"].to_numpy(float)
+    n = len(sub)
+    if n < 20:
+        return "None"
+
+    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
+    atr14 = pd.Series(np.concatenate([[np.nan], tr])).rolling(14).mean().to_numpy()
+    last_c = float(c[-1])
+    mult, _ = PIP_MULTIPLIERS.get(asset, (10000, "pips"))
+
+    tags = []
+
+    # 1. Inversion FVG (IFVG): recent close through an opposing 3-bar FVG within last 6 closed bars
+    ifvg_found = None
+    for i in range(n - 3, 2, -1):
+        # Prior Bearish FVG (h[i] < l[i-2]) inverted to BULL IFVG when a later bar closes above l[i-2]
+        if h[i] < l[i - 2]:
+            zone_lo, zone_hi = float(h[i]), float(l[i - 2])
+            for k in range(max(i + 1, n - 6), n):
+                if c[k] > zone_hi:
+                    sl_p = abs(last_c - zone_lo) * mult
+                    sl_flag = "✅SL_OK" if sl_p >= 10.0 else "⚠️SL<10p"
+                    ifvg_found = f"🟢 BULL IFVG [{fmt_num(zone_lo, dec)}–{fmt_num(zone_hi, dec)}] ({sl_p:.1f}p {sl_flag})"
+                    break
+        # Prior Bullish FVG (l[i] > h[i-2]) inverted to BEAR IFVG when a later bar closes below h[i-2]
+        elif l[i] > h[i - 2]:
+            zone_lo, zone_hi = float(h[i - 2]), float(l[i])
+            for k in range(max(i + 1, n - 6), n):
+                if c[k] < zone_lo:
+                    sl_p = abs(zone_hi - last_c) * mult
+                    sl_flag = "✅SL_OK" if sl_p >= 10.0 else "⚠️SL<10p"
+                    ifvg_found = f"🔴 BEAR IFVG [{fmt_num(zone_lo, dec)}–{fmt_num(zone_hi, dec)}] ({sl_p:.1f}p {sl_flag})"
+                    break
+        if ifvg_found:
+            break
+    if ifvg_found:
+        tags.append(ifvg_found)
+
+    # 2. Unmitigated Institutional Order Block (last opposing candle before displacement impulse)
+    ob_found = None
+    for idx in range(n - 1, max(n - 18, 14), -1):
+        a_val = atr14[idx]
+        if np.isnan(a_val) or a_val <= 0:
+            continue
+        body = abs(c[idx] - o[idx])
+        rng = h[idx] - l[idx]
+        if rng <= 0 or body < 1.1 * a_val or (body / rng) < 0.55:
+            continue
+        if c[idx] > o[idx]:
+            # Bullish displacement -> find last bearish candle within 1-2 bars prior
+            for j in (idx - 1, idx - 2):
+                if j >= 0 and c[j] < o[j]:
+                    ob_lo, ob_hi = float(l[j]), float(o[j])
+                    # Unmitigated: no subsequent close below ob_lo
+                    if np.all(c[idx:] >= ob_lo):
+                        sl_p = abs(last_c - ob_lo) * mult
+                        sl_flag = "✅SL_OK" if sl_p >= 10.0 else "⚠️SL<10p"
+                        ob_found = f"🟢 BULL OB [{fmt_num(ob_lo, dec)}–{fmt_num(ob_hi, dec)}] ({sl_p:.1f}p {sl_flag})"
+                    break
+        else:
+            # Bearish displacement -> find last bullish candle within 1-2 bars prior
+            for j in (idx - 1, idx - 2):
+                if j >= 0 and c[j] > o[j]:
+                    ob_lo, ob_hi = float(o[j]), float(h[j])
+                    # Unmitigated: no subsequent close above ob_hi
+                    if np.all(c[idx:] <= ob_hi):
+                        sl_p = abs(ob_hi - last_c) * mult
+                        sl_flag = "✅SL_OK" if sl_p >= 10.0 else "⚠️SL<10p"
+                        ob_found = f"🔴 BEAR OB [{fmt_num(ob_lo, dec)}–{fmt_num(ob_hi, dec)}] ({sl_p:.1f}p {sl_flag})"
+                    break
+        if ob_found:
+            break
+    if ob_found:
+        tags.append(ob_found)
+
+    return " / ".join(tags) if tags else "None"
 
 
 def _fmt_news_actual(actual: str, forecast: str) -> str:
@@ -673,7 +767,7 @@ def _fmt_news_actual(actual: str, forecast: str) -> str:
 
 
 def detect_h1_fvg_limit(tfs: dict, dec: int) -> str:
-    """Detect H1 ICT 2022 setup: Asian/PDH-PDL Sweep + H1 Displacement MSS + 3-Bar FVG (50% CE Limit)."""
+    """Detect H1 ICT 2022 setup: Asian/PDH-PDL Sweep + H1 Displacement MSS + 3-Bar FVG (Edge & 50% CE Limit)."""
     h1 = tfs.get("H1")
     d1 = tfs.get("D1")
     if h1 is None or len(h1) < 25:
@@ -698,7 +792,7 @@ def detect_h1_fvg_limit(tfs: dict, dec: int) -> str:
     asia_hi = float(df.loc[asia_mask, "high"].max()) if asia_mask.any() else np.nan
     asia_lo = float(df.loc[asia_mask, "low"].min()) if asia_mask.any() else np.nan
 
-    # Scan last 5 closed H1 bars (newest first, excluding live forming bar if needed -> use last 5 bars)
+    # Scan last 5 closed H1 bars (newest first)
     n = len(df)
     for idx in range(n - 1, max(n - 6, 5), -1):
         a_val = atr14[idx]
@@ -710,33 +804,34 @@ def detect_h1_fvg_limit(tfs: dict, dec: int) -> str:
             continue
         sw_hi5 = float(np.max(h[idx - 5:idx]))
         sw_lo5 = float(np.min(l[idx - 5:idx]))
-        # Check recent 5-bar sweep of Asian H/L or PDH/PDL
         win_lo = float(np.min(l[max(0, idx - 4):idx + 1]))
         win_hi = float(np.max(h[max(0, idx - 4):idx + 1]))
         swept_lo = (not np.isnan(asia_lo) and win_lo < asia_lo) or (not np.isnan(pdl) and win_lo < pdl)
         swept_hi = (not np.isnan(asia_hi) and win_hi > asia_hi) or (not np.isnan(pdh) and win_hi > pdh)
 
-        # Bullish H1 Displacement + MSS + 3-Bar FVG
+        # Bullish H1 Displacement + MSS + 3-Bar FVG (gap: h[idx-2] to l[idx])
         if c[idx] > o[idx] and c[idx] > sw_hi5 and l[idx] > h[idx - 2]:
-            lim = 0.5 * (o[idx] + c[idx])
+            fvg_edge = float(l[idx])
+            fvg_ce = 0.5 * (float(h[idx - 2]) + float(l[idx]))
             sl = min(l[idx], sw_lo5)
-            sl_dist = max(lim - sl, 0.8 * a_val)
-            sl_px = lim - sl_dist
-            tp_px = lim + 2.0 * sl_dist
+            sl_dist = max(fvg_ce - sl, 0.8 * a_val)
+            sl_px = fvg_ce - sl_dist
+            tp_px = fvg_ce + 2.0 * sl_dist
             tag = "🟢 **H1 BUY SWEEP+FVG**" if swept_lo else "🟡 H1 BUY FVG (NoSweep)"
             ts_str = dt.iloc[idx].strftime("%H:%M")
-            return f"{tag} `{ts_str}Z` | Lim `{lim:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
+            return f"{tag} `{ts_str}Z` | Edge `{fvg_edge:.{dec}f}` / CE `{fvg_ce:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
 
-        # Bearish H1 Displacement + MSS + 3-Bar FVG
+        # Bearish H1 Displacement + MSS + 3-Bar FVG (gap: h[idx] to l[idx-2])
         if c[idx] < o[idx] and c[idx] < sw_lo5 and h[idx] < l[idx - 2]:
-            lim = 0.5 * (o[idx] + c[idx])
+            fvg_edge = float(h[idx])
+            fvg_ce = 0.5 * (float(h[idx]) + float(l[idx - 2]))
             sl = max(h[idx], sw_hi5)
-            sl_dist = max(sl - lim, 0.8 * a_val)
-            sl_px = lim + sl_dist
-            tp_px = lim - 2.0 * sl_dist
+            sl_dist = max(sl - fvg_ce, 0.8 * a_val)
+            sl_px = fvg_ce + sl_dist
+            tp_px = fvg_ce - 2.0 * sl_dist
             tag = "🔴 **H1 SELL SWEEP+FVG**" if swept_hi else "🟡 H1 SELL FVG (NoSweep)"
             ts_str = dt.iloc[idx].strftime("%H:%M")
-            return f"{tag} `{ts_str}Z` | Lim `{lim:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
+            return f"{tag} `{ts_str}Z` | Edge `{fvg_edge:.{dec}f}` / CE `{fvg_ce:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
 
     return "None"
 
@@ -1146,11 +1241,89 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
 # ==========================================
 # 5. إضافات المجلس التقاطعي (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
 # ==========================================
+def _http_get_text(url: str, timeout: int = 10) -> str | None:
+    """Lightweight stdlib HTTP GET returning decoded UTF-8 text (zero external deps)."""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", errors="ignore")
+    except Exception:
+        return None
+
+
+def _fetch_fred_yield_pair(series_id: str, lookback_days: int = 45) -> tuple[float, float] | None:
+    """Fetch latest two valid observations from FRED public CSV (no API key required)."""
+    since = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+    text = _http_get_text(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={since}")
+    if not text:
+        return None
+    vals = []
+    for line in reversed(text.splitlines()):
+        parts = line.strip().split(",")
+        if len(parts) == 2 and parts[1] not in ("", "."):
+            try:
+                vals.append(float(parts[1]))
+            except ValueError:
+                continue
+            if len(vals) == 2:
+                return vals[0], vals[1]
+    return None
+
+
+def _fetch_de10y_bundesbank() -> tuple[float, float] | None:
+    """Fetch official daily 10Y German Bund yield from Deutsche Bundesbank CSV."""
+    text = _http_get_text(
+        "https://api.statistiken.bundesbank.de/rest/data/BBSSY/D.REN.EUR.A630.000000WT1010.A?format=csv&lastNObservations=10"
+    )
+    if not text:
+        return None
+    vals = []
+    for line in reversed(text.splitlines()):
+        parts = line.strip().split(";")
+        if len(parts) >= 2 and len(parts[0]) == 10 and parts[0][4] == "-":
+            raw = parts[1].replace(",", ".").strip()
+            try:
+                vals.append(float(raw))
+            except ValueError:
+                continue
+            if len(vals) == 2:
+                return vals[0], vals[1]
+    return None
+
+
+def _fetch_jp10y_mof() -> tuple[float, float] | None:
+    """Fetch official daily 10Y Japanese JGB yield from Japan Ministry of Finance CSV."""
+    text = _http_get_text("https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv")
+    if not text:
+        return None
+    vals = []
+    idx_10y = 10
+    lines = text.splitlines()
+    for line in lines[:5]:
+        cols = [c.strip() for c in line.split(",")]
+        if "10Y" in cols:
+            idx_10y = cols.index("10Y")
+            break
+    for line in reversed(lines):
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) > idx_10y and "/" in parts[0]:
+            try:
+                vals.append(float(parts[idx_10y]))
+            except ValueError:
+                continue
+            if len(vals) == 2:
+                return vals[0], vals[1]
+    return None
+
+
 def fetch_extra_macro() -> dict:
     out, raw_vals = {}, {}
     for name, ticker in EXTRA_MACRO_TICKERS.items():
         try:
-            hist = yf.Ticker(ticker).history(period="5d", interval="1d", timeout=10)
+            hist = yf.Ticker(ticker).history(period="10d", interval="1d", timeout=10)
             if hist is not None and len(hist) >= 2:
                 c1 = float(hist["Close"].iloc[-1])
                 c0 = float(hist["Close"].iloc[-2])
@@ -1164,9 +1337,40 @@ def fetch_extra_macro() -> dict:
                 out[name] = "N/A"
         except Exception:
             out[name] = "N/A"
+
+    # Reliable FRED fallback if Yahoo Finance returns N/A for US02Y or US10Y (e.g. weekends)
+    for y_name, fred_id in (("US02Y", "DGS2"), ("US10Y", "DGS10")):
+        if y_name not in raw_vals:
+            pair = _fetch_fred_yield_pair(fred_id)
+            if pair:
+                c1, c0 = pair
+                raw_vals[y_name] = c1
+                out[y_name] = f"{c1:.3f}% ({c1 - c0:+.3f}) [FRED]"
+
+    # International 10Y Sovereign Yields (Hermes Yield Spread Engine)
+    de_pair = _fetch_de10y_bundesbank() or _fetch_fred_yield_pair("IRLTLT01DEM156N", lookback_days=240)
+    if de_pair:
+        c1, c0 = de_pair
+        raw_vals["DE10Y"] = c1
+        out["DE10Y"] = f"{c1:.3f}% ({c1 - c0:+.3f})"
+    else:
+        out["DE10Y"] = "N/A"
+
+    jp_pair = _fetch_jp10y_mof() or _fetch_fred_yield_pair("IRLTLT01JPM156N", lookback_days=240)
+    if jp_pair:
+        c1, c0 = jp_pair
+        raw_vals["JP10Y"] = c1
+        out["JP10Y"] = f"{c1:.3f}% ({c1 - c0:+.3f})"
+    else:
+        out["JP10Y"] = "N/A"
+
     if "US10Y" in raw_vals and "US02Y" in raw_vals:
-        spread_2s10s = raw_vals["US10Y"] - raw_vals["US02Y"]
-        out["2s10s_Spread"] = f"{spread_2s10s:+.3f}%"
+        out["2s10s_Spread"] = f"{raw_vals['US10Y'] - raw_vals['US02Y']:+.3f}%"
+    if "US10Y" in raw_vals and "DE10Y" in raw_vals:
+        out["US10Y-DE10Y"] = f"{raw_vals['US10Y'] - raw_vals['DE10Y']:+.3f}%"
+    if "US10Y" in raw_vals and "JP10Y" in raw_vals:
+        out["US10Y-JP10Y"] = f"{raw_vals['US10Y'] - raw_vals['JP10Y']:+.3f}%"
+
     return out
 
 
@@ -1271,9 +1475,17 @@ def calc_seasonality(mn1: pd.DataFrame, now_utc: datetime) -> str:
 
 
 def build_council_section(collected: dict, assets: tuple, decimals_map: dict, now_utc: datetime, extra_macro: dict) -> list[str]:
+    if (now_utc.month == 12 and now_utc.day >= 21) or (now_utc.month == 1 and now_utc.day <= 2):
+        liq_regime = "⚠️ THIN HOLIDAY LIQUIDITY (Dec 21–Jan 2: Avoid M15 / Cut Risk 50%)"
+    elif now_utc.month == 12 and now_utc.day >= 18:
+        liq_regime = "🟡 PRE-HOLIDAY TAPERING (Watch Spreads & Slippage)"
+    else:
+        liq_regime = "🟢 NORMAL"
+
     lines = [
         "",
         "## 12. Council Extended Metrics (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)",
+        f"- **Liquidity Regime:** `{liq_regime}`",
         "- **Extra Macro:** " + " | ".join(f"{k}: `{v}`" for k, v in extra_macro.items()),
         "| Asset | Seasonality | ATRx (Risk Cap) | Daily CPR | VWAP/TWAP | Quarters Theory | PA (D1 / H4) | Weinstein Stage |",
         "|---|---|---|---|---|---|---|---|",
@@ -1727,7 +1939,7 @@ def main():
             if ict_s:
                 sess_rows.append(f"| **{a}** | `{ict_s['day']}` | {ict_s['a_hi']} | {ict_s['a_lo']} | {ict_s['ny_open']} | {ict_s['pos_ny']} | {ict_s['sweep']} |")
             mss_rows.append(
-                f"| **{a}** | {detect_h1_fvg_limit(tfs, dec)} | {detect_mss_cisd(tfs.get('M15'), dec)} | {detect_mss_cisd(tfs.get('M5'), dec)} |"
+                f"| **{a}** | {detect_h1_fvg_limit(tfs, dec)} | {detect_mss_cisd(tfs.get('M15'), dec, asset=a, check_sl_guard=True)} | {detect_ifvg_ob(tfs.get('M15'), a, dec)} | {detect_mss_cisd(tfs.get('M5'), dec)} |"
             )
             parts = []
             for tf in ("MN1", "W1", "D1", "H4", "H1", "M15"):
@@ -1812,7 +2024,7 @@ def main():
             )
 
     if mss_rows:
-        lines += ["", "## 11. Live H1 (Sweep+FVG 50% Limit) & M15/M5 Entry Trigger Detector (Majors & Metals)", "| Asset | H1 Sweep + FVG 50% Limit | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|---|", *mss_rows]
+        lines += ["", "## 11. Live H1 (Sweep+FVG Edge/CE Limit), M15 IFVG/OB & M15/M5 Entry Trigger Detector (Majors & Metals)", "| Asset | H1 Sweep + FVG (Edge / 50% CE) | M15 Closed Trigger (SL>=10p Guard) | M15 IFVG / Unmitigated OB | M5 Closed Trigger |", "|---|---|---|---|---|", *mss_rows]
 
     lines += build_council_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, now_utc, extra_macro)
     lines += build_phase2_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, pcr_str)
