@@ -68,6 +68,9 @@ INTERMARKET_ASSETS = ("USDX", "VIX", "US500", "US10Y", "IEF")
 
 # أصول الماكرو الإضافية لمدارس المجلس التقاطعي (جلب يومي خفيف 5d)
 EXTRA_MACRO_TICKERS = {
+    "US10Y": "^TNX",
+    "US02Y": "2YY=F",
+    "US30Y": "^TYX",
     "US100": "NQ=F",
     "BTC": "BTC-USD",
     "OIL": "CL=F",
@@ -248,9 +251,12 @@ def fetch_news() -> list:
                 key = (ev_dt.isoformat(), ccy, title)
                 if key not in seen:
                     seen.add(key)
+                    actual_val = (ev.get("actual") or "").strip() or "-"
+                    forecast_val = (ev.get("forecast") or "").strip() or "-"
+                    prev_val = (ev.get("previous") or "").strip() or "-"
                     events.append({
                         "dt_utc": ev_dt, "currency": ccy, "impact": imp, "title": title,
-                        "forecast": ev.get("forecast") or "-", "previous": ev.get("previous") or "-",
+                        "actual": actual_val, "forecast": forecast_val, "previous": prev_val,
                     })
         except Exception:
             continue
@@ -645,6 +651,94 @@ def detect_mss_cisd(df: pd.DataFrame, dec: int) -> str:
     if last_dn_open is not None and last_c > last_dn_open and last_c > last_o:
         return f"🟡🟢 BULL CISD{disp_tag} (> {fmt_num(last_dn_open, dec)})"
     return f"⚪ No Shift (Range {fmt_num(swing_lo, dec)}–{fmt_num(swing_hi, dec)})"
+
+
+def _fmt_news_actual(actual: str, forecast: str) -> str:
+    if not actual or actual == "-":
+        return "-"
+    if not forecast or forecast == "-":
+        return f"**{actual}**"
+    try:
+        def _to_f(s):
+            c = s.replace(",", "").replace("%", "").replace("K", "").replace("M", "").replace("B", "").strip()
+            return float(c)
+        a_f, f_f = _to_f(actual), _to_f(forecast)
+        if a_f > f_f:
+            return f"**{actual}** 🔥BEAT"
+        if a_f < f_f:
+            return f"**{actual}** ❄️MISS"
+        return f"**{actual}** ⚖️INLINE"
+    except Exception:
+        return f"**{actual}**"
+
+
+def detect_h1_fvg_limit(tfs: dict, dec: int) -> str:
+    """Detect H1 ICT 2022 setup: Asian/PDH-PDL Sweep + H1 Displacement MSS + 3-Bar FVG (50% CE Limit)."""
+    h1 = tfs.get("H1")
+    d1 = tfs.get("D1")
+    if h1 is None or len(h1) < 25:
+        return "None"
+    df = h1.copy()
+    tcol = "time" if "time" in df.columns else df.columns[0]
+    dt = pd.to_datetime(df[tcol], utc=True)
+    h = df["high"].to_numpy(float)
+    l = df["low"].to_numpy(float)
+    o = df["open"].to_numpy(float)
+    c = df["close"].to_numpy(float)
+
+    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
+    atr14 = pd.Series(np.concatenate([[np.nan], tr])).rolling(14).mean().to_numpy()
+
+    pdh = float(d1["high"].iloc[-2]) if (d1 is not None and len(d1) >= 2) else np.nan
+    pdl = float(d1["low"].iloc[-2]) if (d1 is not None and len(d1) >= 2) else np.nan
+
+    # Asian session H/L (00:00 - 06:00 UTC) for latest trading date
+    last_day = dt.iloc[-1].date()
+    asia_mask = (dt.dt.date == last_day) & (dt.dt.hour >= 0) & (dt.dt.hour < 6)
+    asia_hi = float(df.loc[asia_mask, "high"].max()) if asia_mask.any() else np.nan
+    asia_lo = float(df.loc[asia_mask, "low"].min()) if asia_mask.any() else np.nan
+
+    # Scan last 5 closed H1 bars (newest first, excluding live forming bar if needed -> use last 5 bars)
+    n = len(df)
+    for idx in range(n - 1, max(n - 6, 5), -1):
+        a_val = atr14[idx]
+        if np.isnan(a_val) or a_val <= 0:
+            continue
+        body = abs(c[idx] - o[idx])
+        rng = h[idx] - l[idx]
+        if rng <= 0 or body < 1.10 * a_val or (body / rng) < 0.55:
+            continue
+        sw_hi5 = float(np.max(h[idx - 5:idx]))
+        sw_lo5 = float(np.min(l[idx - 5:idx]))
+        # Check recent 5-bar sweep of Asian H/L or PDH/PDL
+        win_lo = float(np.min(l[max(0, idx - 4):idx + 1]))
+        win_hi = float(np.max(h[max(0, idx - 4):idx + 1]))
+        swept_lo = (not np.isnan(asia_lo) and win_lo < asia_lo) or (not np.isnan(pdl) and win_lo < pdl)
+        swept_hi = (not np.isnan(asia_hi) and win_hi > asia_hi) or (not np.isnan(pdh) and win_hi > pdh)
+
+        # Bullish H1 Displacement + MSS + 3-Bar FVG
+        if c[idx] > o[idx] and c[idx] > sw_hi5 and l[idx] > h[idx - 2]:
+            lim = 0.5 * (o[idx] + c[idx])
+            sl = min(l[idx], sw_lo5)
+            sl_dist = max(lim - sl, 0.8 * a_val)
+            sl_px = lim - sl_dist
+            tp_px = lim + 2.0 * sl_dist
+            tag = "🟢 **H1 BUY SWEEP+FVG**" if swept_lo else "🟡 H1 BUY FVG (NoSweep)"
+            ts_str = dt.iloc[idx].strftime("%H:%M")
+            return f"{tag} `{ts_str}Z` | Lim `{lim:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
+
+        # Bearish H1 Displacement + MSS + 3-Bar FVG
+        if c[idx] < o[idx] and c[idx] < sw_lo5 and h[idx] < l[idx - 2]:
+            lim = 0.5 * (o[idx] + c[idx])
+            sl = max(h[idx], sw_hi5)
+            sl_dist = max(sl - lim, 0.8 * a_val)
+            sl_px = lim + sl_dist
+            tp_px = lim - 2.0 * sl_dist
+            tag = "🔴 **H1 SELL SWEEP+FVG**" if swept_hi else "🟡 H1 SELL FVG (NoSweep)"
+            ts_str = dt.iloc[idx].strftime("%H:%M")
+            return f"{tag} `{ts_str}Z` | Lim `{lim:.{dec}f}` SL `{sl_px:.{dec}f}` TP `{tp_px:.{dec}f}`"
+
+    return "None"
 
 
 def compute_metrics(df: pd.DataFrame, asset: str) -> dict:
@@ -1053,7 +1147,7 @@ def compute_currency_basket(collected: dict, events: list, now_utc: datetime) ->
 # 5. إضافات المجلس التقاطعي (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
 # ==========================================
 def fetch_extra_macro() -> dict:
-    out = {}
+    out, raw_vals = {}, {}
     for name, ticker in EXTRA_MACRO_TICKERS.items():
         try:
             hist = yf.Ticker(ticker).history(period="5d", interval="1d", timeout=10)
@@ -1061,11 +1155,18 @@ def fetch_extra_macro() -> dict:
                 c1 = float(hist["Close"].iloc[-1])
                 c0 = float(hist["Close"].iloc[-2])
                 pct = ((c1 - c0) / c0) * 100.0 if c0 else 0.0
-                out[name] = f"{c1:.2f} ({pct:+.2f}%)"
+                raw_vals[name] = c1
+                if name in {"US10Y", "US02Y", "US30Y"}:
+                    out[name] = f"{c1:.3f}% ({c1 - c0:+.3f})"
+                else:
+                    out[name] = f"{c1:.2f} ({pct:+.2f}%)"
             else:
                 out[name] = "N/A"
         except Exception:
             out[name] = "N/A"
+    if "US10Y" in raw_vals and "US02Y" in raw_vals:
+        spread_2s10s = raw_vals["US10Y"] - raw_vals["US02Y"]
+        out["2s10s_Spread"] = f"{spread_2s10s:+.3f}%"
     return out
 
 
@@ -1579,11 +1680,12 @@ def main():
         f"- **Deep Analysis Depth (EURUSD Ref):** {depth_str}",
         "", "## 1. Upcoming Economic Calendar (High & Medium)",
     ]
-    upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=2)][:25]
+    upcoming = [e for e in events if e["dt_utc"] >= now_utc - timedelta(hours=6)][:30]
     if upcoming:
-        lines += ["| Time UTC | CCY | Impact | Event | Forecast | Prev |", "|---|---|---|---|---|---|"]
+        lines += ["| Time UTC | CCY | Impact | Event | Actual (Surprise) | Forecast | Prev |", "|---|---|---|---|---|---|---|"]
         for e in upcoming:
-            lines.append(f"| {e['dt_utc'].strftime('%m-%d %H:%M')} | **{e['currency']}** | {e['impact']} | {e['title']} | {e['forecast']} | {e['previous']} |")
+            act_s = _fmt_news_actual(e.get("actual", "-"), e.get("forecast", "-"))
+            lines.append(f"| {e['dt_utc'].strftime('%m-%d %H:%M')} | **{e['currency']}** | {e['impact']} | {e['title']} | {act_s} | {e['forecast']} | {e['previous']} |")
     else:
         lines.append("- No upcoming High/Medium events.")
 
@@ -1625,7 +1727,7 @@ def main():
             if ict_s:
                 sess_rows.append(f"| **{a}** | `{ict_s['day']}` | {ict_s['a_hi']} | {ict_s['a_lo']} | {ict_s['ny_open']} | {ict_s['pos_ny']} | {ict_s['sweep']} |")
             mss_rows.append(
-                f"| **{a}** | {detect_mss_cisd(tfs.get('M15'), dec)} | {detect_mss_cisd(tfs.get('M5'), dec)} |"
+                f"| **{a}** | {detect_h1_fvg_limit(tfs, dec)} | {detect_mss_cisd(tfs.get('M15'), dec)} | {detect_mss_cisd(tfs.get('M5'), dec)} |"
             )
             parts = []
             for tf in ("MN1", "W1", "D1", "H4", "H1", "M15"):
@@ -1710,7 +1812,7 @@ def main():
             )
 
     if mss_rows:
-        lines += ["", "## 11. Live M15 & M5 Entry Trigger Detector (Closed-Bar MSS / CISD — Majors & Metals)", "| Asset | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|", *mss_rows]
+        lines += ["", "## 11. Live H1 (Sweep+FVG 50% Limit) & M15/M5 Entry Trigger Detector (Majors & Metals)", "| Asset | H1 Sweep + FVG 50% Limit | M15 Closed Trigger | M5 Closed Trigger |", "|---|---|---|---|", *mss_rows]
 
     lines += build_council_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, now_utc, extra_macro)
     lines += build_phase2_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, pcr_str)
