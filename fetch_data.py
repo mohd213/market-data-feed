@@ -78,6 +78,18 @@ EXTRA_MACRO_TICKERS = {
 }
 
 # الأصول المعروضة في مصفوفة الارتباط H1 (لتبقى مقروءة ومركّزة على التنفيذ والمؤشرات)
+
+# عقود فيوتشرز CME FX لجلب أحجام التداول الحقيقية (للفوليوم بروفايل وVWAP وبروكسي الفوت برنت/الهيت ماب)
+# القيمة الثانية (True) تعني أن العقد معكوس مقابل السبوت (نأخذ منه الحجم فقط بالتوقيت ونبقي الأسعار بالسبوت)
+CME_FUTURES_VOL_MAP = {
+    "EURUSD": ("6E=F", False),
+    "GBPUSD": ("6B=F", False),
+    "USDJPY": ("6J=F", True),
+    "AUDUSD": ("6A=F", False),
+    "USDCAD": ("6C=F", True),
+    "USDCHF": ("6S=F", True),
+}
+
 CORR_MATRIX_ASSETS = TRADEABLE_ASSETS + ("EURGBP", "EURJPY", "GBPJPY") + INTERMARKET_ASSETS
 
 ASSET_DECIMALS = {
@@ -1833,6 +1845,417 @@ def build_phase2_section(collected: dict, assets: tuple, decimals_map: dict, pcr
     return lines
 
 
+
+# ==========================================
+# 14. الفوليوم بروفايل، VWAP (±1σ/±2σ)، بروكسي الفوت برنت والهيت ماب، والمؤشرات الكلاسيكية (EMA/BB/MACD)
+# ==========================================
+def _attach_effective_volume(df_m5: pd.DataFrame, cme_m5: pd.DataFrame | None) -> tuple[pd.DataFrame, str]:
+    """يرفق حجم CME الحقيقي على شموع M5 للسبوت (أو حجم GC=F/SI=F المباشر) مع بديل TPO/Range Proxy تلقائي."""
+    work = df_m5.copy()
+    work["_ts"] = pd.to_datetime(work["time"], errors="coerce")
+    work = work.dropna(subset=["_ts"]).copy()
+    if work.empty:
+        work["_vol"] = 0.0
+        return work, "N/A"
+
+    # 1) إذا كانت الشموع نفسها تحتوي على حجم حقيقي (مثل GOLD=GC=F و SILVER=SI=F)
+    if "volume" in work.columns:
+        v_self = pd.to_numeric(work["volume"], errors="coerce").fillna(0.0).to_numpy(dtype=np.float64)
+        nz_ratio = float(np.mean(v_self > 0)) if len(v_self) else 0.0
+        if nz_ratio >= 0.25 and int(np.sum(v_self > 0)) >= 10:
+            work["_vol"] = np.where(v_self > 0, v_self, np.nan)
+            med = float(np.nanmedian(work["_vol"])) if np.any(v_self > 0) else 1.0
+            work["_vol"] = work["_vol"].fillna(max(med * 0.1, 1.0))
+            return work, "Real Vol"
+
+    # 2) مطابقة حجم عقود CME FX Futures حسب التوقيت (مع الحفاظ الكامل على أسعار السبوت)
+    if cme_m5 is not None and not cme_m5.empty and "volume" in cme_m5.columns:
+        cm = cme_m5.copy()
+        cm["_ts"] = pd.to_datetime(cm["time"], errors="coerce")
+        cm["_cme_vol"] = pd.to_numeric(cm["volume"], errors="coerce").fillna(0.0)
+        cm = cm.dropna(subset=["_ts"]).groupby("_ts", as_index=False)["_cme_vol"].sum()
+        merged = work.merge(cm, on="_ts", how="left")
+        v_cme = merged["_cme_vol"].fillna(0.0).to_numpy(dtype=np.float64)
+        nz_ratio = float(np.mean(v_cme > 0)) if len(v_cme) else 0.0
+        if nz_ratio >= 0.20 and int(np.sum(v_cme > 0)) >= 10:
+            med = float(np.median(v_cme[v_cme > 0]))
+            merged["_vol"] = np.where(v_cme > 0, v_cme, max(med * 0.1, 1.0))
+            return merged.drop(columns=["_cme_vol"]), "CME Vol"
+
+    # 3) بديل TPO / Range-Weighted Activity Proxy عند غياب حجم العقود (عطلات أو انقطاع)
+    hi = work["high"].to_numpy(dtype=np.float64)
+    lo = work["low"].to_numpy(dtype=np.float64)
+    op = work["open"].to_numpy(dtype=np.float64)
+    cl = work["close"].to_numpy(dtype=np.float64)
+    rng = np.maximum(hi - lo, 1e-9)
+    body = np.abs(cl - op)
+    med_rng = float(np.median(rng)) if len(rng) else 1e-5
+    scale = max(med_rng, 1e-6)
+    proxy_v = (rng / scale) * (1.0 + 0.5 * (body / rng)) * 100.0
+    work["_vol"] = np.maximum(proxy_v, 1.0)
+    return work, "TPO/Range Proxy"
+
+
+def compute_volume_profile(work: pd.DataFrame, dec: int, n_bins: int = 36) -> dict:
+    """يحسب Volume Profile (POC, VAH, VAL, HVN, LVN) على آخر 288 شمعة M5 (~24 ساعة)."""
+    seg = work.tail(288)
+    if seg is None or len(seg) < 15:
+        return {}
+    hi_all = float(seg["high"].max())
+    lo_all = float(seg["low"].min())
+    if hi_all <= lo_all:
+        return {}
+
+    edges = np.linspace(lo_all, hi_all, n_bins + 1)
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    profile = np.zeros(n_bins, dtype=np.float64)
+
+    highs = seg["high"].to_numpy(dtype=np.float64)
+    lows = seg["low"].to_numpy(dtype=np.float64)
+    vols = seg["_vol"].to_numpy(dtype=np.float64)
+
+    for h, l, v in zip(highs, lows, vols):
+        if v <= 0:
+            continue
+        i0 = int(np.searchsorted(edges, l, side="right") - 1)
+        i1 = int(np.searchsorted(edges, h, side="left"))
+        i0 = max(0, min(n_bins - 1, i0))
+        i1 = max(i0, min(n_bins - 1, i1))
+        span = i1 - i0 + 1
+        profile[i0:i1 + 1] += v / span
+
+    tot = float(profile.sum())
+    if tot <= 0:
+        return {}
+
+    poc_idx = int(np.argmax(profile))
+    poc = float(centers[poc_idx])
+
+    # توسيع منطقة القيمة 70% (Value Area) حول POC
+    va_vol = float(profile[poc_idx])
+    lo_idx, hi_idx = poc_idx, poc_idx
+    target = 0.70 * tot
+    while va_vol < target and (lo_idx > 0 or hi_idx < n_bins - 1):
+        up_v = float(profile[hi_idx + 1]) if hi_idx < n_bins - 1 else -1.0
+        dn_v = float(profile[lo_idx - 1]) if lo_idx > 0 else -1.0
+        if up_v >= dn_v and hi_idx < n_bins - 1:
+            hi_idx += 1
+            va_vol += float(profile[hi_idx])
+        elif lo_idx > 0:
+            lo_idx -= 1
+            va_vol += float(profile[lo_idx])
+        else:
+            break
+
+    val = float(edges[lo_idx])
+    vah = float(edges[hi_idx + 1])
+    last_c = float(seg["close"].iloc[-1])
+    if last_c > vah:
+        va_pos = "Above VAH"
+    elif last_c < val:
+        va_pos = "Below VAL"
+    else:
+        va_pos = "Inside VA"
+
+    # HVN (جدران السيولة) و LVN (فجوات السيولة)
+    above_idxs = [i for i in range(n_bins) if centers[i] > last_c and abs(i - poc_idx) >= 2]
+    below_idxs = [i for i in range(n_bins) if centers[i] < last_c and abs(i - poc_idx) >= 2]
+    hvn_up = float(centers[max(above_idxs, key=lambda i: profile[i])]) if above_idxs else vah
+    hvn_dn = float(centers[max(below_idxs, key=lambda i: profile[i])]) if below_idxs else val
+
+    # LVN: أقل عقدة داخل النطاق الفعّال [2..n_bins-3]
+    inner = [i for i in range(2, n_bins - 2) if profile[i] > 0]
+    lvn = float(centers[min(inner, key=lambda i: profile[i])]) if inner else poc
+
+    return {
+        "poc": fmt_num(poc, dec),
+        "vah": fmt_num(vah, dec),
+        "val": fmt_num(val, dec),
+        "va_pos": va_pos,
+        "hvn_up": fmt_num(hvn_up, dec),
+        "hvn_dn": fmt_num(hvn_dn, dec),
+        "lvn": fmt_num(lvn, dec),
+    }
+
+
+def compute_vwap_bands(work: pd.DataFrame, dec: int) -> dict:
+    """يحسب Daily VWAP مع نطاقات الانحراف المعياري ±1σ و ±2σ على شموع M5 لليوم الحالي."""
+    if work is None or len(work) < 12:
+        return {}
+    last_day = work["_ts"].iloc[-1].date()
+    day_df = work[work["_ts"].dt.date == last_day]
+    if len(day_df) < 12:
+        day_df = work.tail(72)
+
+    tp = (day_df["high"].to_numpy(dtype=np.float64) +
+          day_df["low"].to_numpy(dtype=np.float64) +
+          day_df["close"].to_numpy(dtype=np.float64)) / 3.0
+    vol = day_df["_vol"].to_numpy(dtype=np.float64)
+    vsum = float(vol.sum())
+    if vsum <= 0:
+        return {}
+
+    vwap = float(np.sum(tp * vol) / vsum)
+    var = float(np.sum(vol * (tp - vwap) ** 2) / vsum)
+    sd = float(np.sqrt(max(var, 0.0)))
+    last_c = float(day_df["close"].iloc[-1])
+
+    p1, m1 = vwap + sd, vwap - sd
+    p2, m2 = vwap + 2.0 * sd, vwap - 2.0 * sd
+
+    if sd <= 1e-12:
+        pos = "At VWAP"
+    elif last_c >= p2:
+        pos = "Above +2σ"
+    elif last_c >= p1:
+        pos = "+1σ..+2σ"
+    elif last_c >= vwap:
+        pos = "VWAP..+1σ"
+    elif last_c >= m1:
+        pos = "-1σ..VWAP"
+    elif last_c >= m2:
+        pos = "-2σ..-1σ"
+    else:
+        pos = "Below -2σ"
+
+    return {
+        "vwap": fmt_num(vwap, dec),
+        "p1": fmt_num(p1, dec),
+        "m1": fmt_num(m1, dec),
+        "p2": fmt_num(p2, dec),
+        "m2": fmt_num(m2, dec),
+        "pos": pos,
+    }
+
+
+def compute_footprint_proxy(work: pd.DataFrame, vol_src: str) -> dict:
+    """يحسب بروكسي الفوت برنت (Session Delta, 4H Delta, Imbalance, Absorption) من M5."""
+    if work is None or len(work) < 20:
+        return {}
+    last_day = work["_ts"].iloc[-1].date()
+    day_df = work[work["_ts"].dt.date == last_day]
+    if len(day_df) < 12:
+        day_df = work.tail(48)
+
+    def _calc_deltas(seg: pd.DataFrame) -> tuple[float, float, float, np.ndarray, np.ndarray]:
+        hi = seg["high"].to_numpy(dtype=np.float64)
+        lo = seg["low"].to_numpy(dtype=np.float64)
+        cl = seg["close"].to_numpy(dtype=np.float64)
+        vol = seg["_vol"].to_numpy(dtype=np.float64)
+        rng = hi - lo
+        bf = np.where(rng > 1e-12, (cl - lo) / np.where(rng > 1e-12, rng, 1.0), 0.5)
+        bf = np.clip(bf, 0.0, 1.0)
+        b_vol = vol * bf
+        s_vol = vol * (1.0 - bf)
+        delta = b_vol - s_vol
+        tot = float(vol.sum())
+        buy_pct = (float(b_vol.sum()) / tot * 100.0) if tot > 0 else 50.0
+        return float(delta.sum()), buy_pct, tot, bf, delta
+
+    day_delta, day_buy_pct, day_tot, _, _ = _calc_deltas(day_df)
+    seg4h = work.tail(48)
+    d4_delta, d4_buy_pct, _, bf4, delta4 = _calc_deltas(seg4h)
+
+    # كشف اختلال التوازن (Imbalance) والامتصاص (Absorption) في آخر 6 شموع M5
+    rec = seg4h.tail(6)
+    rec_vol = rec["_vol"].to_numpy(dtype=np.float64)
+    avg_vol = float(seg4h["_vol"].tail(20).mean()) if len(seg4h) >= 20 else float(seg4h["_vol"].mean())
+    rec_bf = bf4[-len(rec):]
+    hi_r = rec["high"].to_numpy(dtype=np.float64)
+    lo_r = rec["low"].to_numpy(dtype=np.float64)
+    op_r = rec["open"].to_numpy(dtype=np.float64)
+    cl_r = rec["close"].to_numpy(dtype=np.float64)
+    rng_r = np.maximum(hi_r - lo_r, 1e-12)
+    body_ratio = np.abs(cl_r - op_r) / rng_r
+
+    buy_imb = int(np.sum((rec_bf >= 0.72) & (rec_vol >= 1.15 * avg_vol)))
+    sell_imb = int(np.sum((rec_bf <= 0.28) & (rec_vol >= 1.15 * avg_vol)))
+    abs_bars = int(np.sum((rec_vol >= 1.50 * avg_vol) & (body_ratio <= 0.30)))
+
+    flags = []
+    if buy_imb >= 2:
+        flags.append(f"🟢 BuyImb({buy_imb})")
+    elif sell_imb >= 2:
+        flags.append(f"🔴 SellImb({sell_imb})")
+    if abs_bars >= 1:
+        flags.append(f"🛡 Absorb({abs_bars})")
+
+    # دايفرجنس الدلتا مقابل حركة السعر في آخر 12 شمعة M5
+    seg12 = seg4h.tail(12)
+    if len(seg12) >= 12:
+        p_chg = float(seg12["close"].iloc[-1]) - float(seg12["open"].iloc[0])
+        d12 = float(delta4[-12:].sum())
+        if p_chg > 0 and d12 < 0:
+            flags.append("⚠️ BearDeltaDiv")
+        elif p_chg < 0 and d12 > 0:
+            flags.append("⚠️ BullDeltaDiv")
+
+    if not flags:
+        flags.append("Balanced")
+
+    if vol_src == "TPO/Range Proxy":
+        day_net_pct = (day_delta / day_tot * 100.0) if day_tot > 0 else 0.0
+        delta_str = f"Day {day_buy_pct:.0f}%B ({day_net_pct:+.0f}%) ; 4H {d4_buy_pct:.0f}%B"
+    else:
+        delta_str = f"Day {day_buy_pct:.0f}%B (Δ{fmt_k(day_delta)}) ; 4H {d4_buy_pct:.0f}%B (Δ{fmt_k(d4_delta)})"
+
+    return {
+        "delta": delta_str,
+        "signal": " ".join(flags),
+    }
+
+
+def compute_heatmap_proxy(df_m15: pd.DataFrame | None, vp: dict, dec: int) -> str:
+    """يبني بروكسي خريطة السيولة (Heatmap Proxy): جدران HVN + تجمعات الستوبات EQH/EQL + فجوة LVN."""
+    parts = []
+    if vp:
+        parts.append(f"Walls ↑{vp['hvn_up']} / ↓{vp['hvn_dn']} ; LVN {vp['lvn']}")
+
+    if df_m15 is not None and len(df_m15) >= 30:
+        seg = df_m15.tail(96)
+        hi = seg["high"].to_numpy(dtype=np.float64)
+        lo = seg["low"].to_numpy(dtype=np.float64)
+        cl = seg["close"].to_numpy(dtype=np.float64)
+        last_c = float(cl[-1])
+        tr = np.maximum(hi[1:] - lo[1:], np.maximum(np.abs(hi[1:] - cl[:-1]), np.abs(lo[1:] - cl[:-1])))
+        atr = float(np.mean(tr[-14:])) if len(tr) >= 14 else float(np.mean(tr))
+        tol = max(atr * 0.15, 1e-6)
+
+        # استخراج قمم وقيعان محلية متساوية (Equal Highs / Equal Lows)
+        sw_hi = [float(hi[i]) for i in range(2, len(hi) - 2) if hi[i] >= hi[i - 1] and hi[i] >= hi[i + 1] and hi[i] > last_c]
+        sw_lo = [float(lo[i]) for i in range(2, len(lo) - 2) if lo[i] <= lo[i - 1] and lo[i] <= lo[i + 1] and lo[i] < last_c]
+
+        eqh = None
+        for i in range(len(sw_hi)):
+            cluster = [x for x in sw_hi if abs(x - sw_hi[i]) <= tol]
+            if len(cluster) >= 2:
+                cand = float(np.mean(cluster))
+                if eqh is None or cand < eqh:
+                    eqh = cand
+
+        eql = None
+        for i in range(len(sw_lo)):
+            cluster = [x for x in sw_lo if abs(x - sw_lo[i]) <= tol]
+            if len(cluster) >= 2:
+                cand = float(np.mean(cluster))
+                if eql is None or cand > eql:
+                    eql = cand
+
+        eq_parts = []
+        if eqh is not None:
+            eq_parts.append(f"EQH {fmt_num(eqh, dec)}")
+        if eql is not None:
+            eq_parts.append(f"EQL {fmt_num(eql, dec)}")
+        if eq_parts:
+            parts.append("Stops: " + " / ".join(eq_parts))
+
+    return " ; ".join(parts) if parts else "N/A"
+
+
+def compute_classical_suite(df_h1: pd.DataFrame | None, dec: int) -> dict:
+    """يحسب EMA 9/20/50/200، بولينجر باند (20, 2σ)، وماكد (12, 26, 9) على H1."""
+    if df_h1 is None or len(df_h1) < 35:
+        return {"ema": "N/A", "bb": "N/A", "macd": "N/A"}
+
+    c = df_h1["close"].astype(float)
+    last_c = float(c.iloc[-1])
+
+    # 1) EMA Ribbon (9 / 20 / 50 / 200)
+    e9 = float(c.ewm(span=9, adjust=False).mean().iloc[-1])
+    e20 = float(c.ewm(span=20, adjust=False).mean().iloc[-1])
+    e50 = float(c.ewm(span=50, adjust=False).mean().iloc[-1])
+    e200 = float(c.ewm(span=200, adjust=False).mean().iloc[-1])
+    if e9 > e20 > e50 > e200:
+        ema_tag = "🟢 BullStack"
+    elif e9 < e20 < e50 < e200:
+        ema_tag = "🔴 BearStack"
+    elif last_c > e200 and e9 > e20:
+        ema_tag = "🟢 Above200"
+    elif last_c < e200 and e9 < e20:
+        ema_tag = "🔴 Below200"
+    else:
+        ema_tag = "🟡 Mixed"
+    ema_str = f"{ema_tag} (9:{fmt_num(e9, dec)}, 20:{fmt_num(e20, dec)}, 50:{fmt_num(e50, dec)}, 200:{fmt_num(e200, dec)})"
+
+    # 2) Bollinger Bands (20, 2σ)
+    mid = c.rolling(20).mean()
+    std = c.rolling(20).std(ddof=0)
+    bb_m = float(mid.iloc[-1])
+    bb_s = float(std.iloc[-1])
+    bb_u = bb_m + 2.0 * bb_s
+    bb_l = bb_m - 2.0 * bb_s
+    bw = ((bb_u - bb_l) / bb_m * 100.0) if bb_m > 0 else 0.0
+    pct_b = ((last_c - bb_l) / (bb_u - bb_l) * 100.0) if (bb_u - bb_l) > 1e-12 else 50.0
+    bb_str = f"U:{fmt_num(bb_u, dec)} / M:{fmt_num(bb_m, dec)} / L:{fmt_num(bb_l, dec)} (%B:{pct_b:.0f}%, BW:{bw:.2f}%)"
+
+    # 3) MACD (12, 26, 9)
+    ema12 = c.ewm(span=12, adjust=False).mean()
+    ema26 = c.ewm(span=26, adjust=False).mean()
+    macd_line = ema12 - ema26
+    sig_line = macd_line.ewm(span=9, adjust=False).mean()
+    hist = macd_line - sig_line
+
+    ml, sl, hl = float(macd_line.iloc[-1]), float(sig_line.iloc[-1]), float(hist.iloc[-1])
+    hl_prev = float(hist.iloc[-2]) if len(hist) >= 2 else hl
+    if hl > 0 and hl_prev <= 0:
+        m_tag = "🟢 BullCross"
+    elif hl < 0 and hl_prev >= 0:
+        m_tag = "🔴 BearCross"
+    elif hl > 0:
+        m_tag = "🟢 BullRising" if hl > hl_prev else "🟡 BullFading"
+    else:
+        m_tag = "🔴 BearFalling" if hl < hl_prev else "🟡 BearFading"
+    macd_dec = min(dec, 5)
+    macd_str = f"{m_tag} ({ml:+.{macd_dec}f} / S:{sl:+.{macd_dec}f} / H:{hl:+.{macd_dec}f})"
+
+    return {"ema": ema_str, "bb": bb_str, "macd": macd_str}
+
+
+def build_orderflow_vp_section(collected: dict, cme_m5_map: dict, assets: tuple, decimals_map: dict) -> list[str]:
+    """يبني القسم 14: الفوليوم بروفايل، VWAP Bands، بروكسي الفوت برنت والهيت ماب، وEMA/BB/MACD."""
+    out = [
+        "",
+        "## 14. Orderflow (Footprint Proxy), Volume Profile, VWAP Bands, Heatmap Proxy & Classical Indicators (EMA/BB/MACD)",
+        "> Note: Footprint & Heatmap metrics are calculated from M5 OHLCV + CME FX Futures Volume (`6E=F`..`6S=F`, `GC=F`, `SI=F`) with automatic `TPO/Range Proxy` fallback when futures volume is absent — not raw Level 2 DOM tick orderbook.",
+        "| Asset | Vol Src | Volume Profile (24H: VAL / POC / VAH) | Daily VWAP (±1σ / ±2σ & Pos) | Footprint Proxy (Session & 4H Delta / Imb) | Heatmap Proxy (HVN Walls / LVN / EQH-EQL) |",
+        "|---|---|---|---|---|---|",
+    ]
+    cls_rows = []
+    for a in assets:
+        tfs = collected.get(a, {})
+        dec = decimals_map.get(a, 4)
+        m5 = tfs.get("M5")
+        m15 = tfs.get("M15")
+        h1 = tfs.get("H1")
+
+        if m5 is not None and not m5.empty:
+            work, vol_src = _attach_effective_volume(m5, cme_m5_map.get(a))
+            vp = compute_volume_profile(work, dec)
+            vw = compute_vwap_bands(work, dec)
+            fp = compute_footprint_proxy(work, vol_src)
+            hm = compute_heatmap_proxy(m15, vp, dec)
+
+            vp_s = f"{vp['val']} / **{vp['poc']}** / {vp['vah']} ({vp['va_pos']})" if vp else "N/A"
+            vw_s = f"**{vw['vwap']}** (±1σ: {vw['m1']}..{vw['p1']} ; ±2σ: {vw['m2']}..{vw['p2']} ; {vw['pos']})" if vw else "N/A"
+            fp_s = f"{fp['delta']} ; {fp['signal']}" if fp else "N/A"
+        else:
+            vol_src, vp_s, vw_s, fp_s, hm = "N/A", "N/A", "N/A", "N/A", "N/A"
+
+        out.append(f"| **{a}** | `{vol_src}` | {vp_s} | {vw_s} | {fp_s} | {hm} |")
+
+        cl = compute_classical_suite(h1, dec)
+        cls_rows.append(f"| **{a}** | {cl['ema']} | {cl['bb']} | {cl['macd']} |")
+
+    out += [
+        "",
+        "### Classical Technical Suite (H1 — EMA 9/20/50/200, Bollinger Bands 20/2σ, MACD 12/26/9)",
+        "| Asset | EMA Alignment (9/20/50/200) | Bollinger Bands (20, 2σ) | MACD (12, 26, 9) |",
+        "|---|---|---|---|",
+        *cls_rows,
+    ]
+    return out
+
+
 def main():
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc + timedelta(hours=2)
@@ -1855,6 +2278,7 @@ def main():
         extra_macro_fut = ex.submit(fetch_extra_macro)
         pcr_fut = ex.submit(fetch_pcr)
         futs = {ex.submit(fetch_yf, s, p, iv): (a, tf, cnt) for a, s, tf, iv, p, cnt in specs}
+        cme_vol_futs = {ex.submit(fetch_yf, sym_f, "5d", "5m"): a for a, (sym_f, _) in CME_FUTURES_VOL_MAP.items()}
         for f in as_completed(futs):
             a, tf, cnt = futs[f]
             try:
@@ -1867,6 +2291,14 @@ def main():
         cot_data = cot_fut.result()
         extra_macro = extra_macro_fut.result()
         pcr_str = pcr_fut.result()
+        cme_m5_map = {}
+        for cf, ca in cme_vol_futs.items():
+            try:
+                ch = cf.result()
+                if ch is not None and not ch.empty:
+                    cme_m5_map[ca] = format_df(ch, ca)
+            except Exception:
+                pass
 
     collected = {}
     for a in ALL_SYMBOLS:
@@ -2028,9 +2460,10 @@ def main():
 
     lines += build_council_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, now_utc, extra_macro)
     lines += build_phase2_section(collected, TRADEABLE_ASSETS, ASSET_DECIMALS, pcr_str)
+    lines += build_orderflow_vp_section(collected, cme_m5_map, TRADEABLE_ASSETS, ASSET_DECIMALS)
 
     summary_md = "\n".join(lines)
-    raw_parts = [summary_md, "", "## 14. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
+    raw_parts = [summary_md, "", "## 15. Raw OHLCV Candles (UTC — Tradeable Majors & Metals + USDX)"]
     for a in TRADEABLE_ASSETS + ("USDX",):
         dec = ASSET_DECIMALS.get(a, 4)
         for tf in ["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]:
