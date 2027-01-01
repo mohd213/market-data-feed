@@ -1,5 +1,5 @@
 # MASAD AI-READY MARKET FEED (UTC)
-- **Updated:** `2027-01-01 16:03 UTC` | `2027-01-01 18:03 GMT+2`
+- **Updated:** `2027-01-01 16:33 UTC` | `2027-01-01 18:33 GMT+2`
 - **Tradeable Universe (Execution):** `EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, GOLD, SILVER` (Top 2 Strongest Setups)
 - **Full 15 Analytical Crosses (21-Pair 7-CCY Basket):** `EURGBP, EURJPY, GBPJPY, EURAUD, AUDJPY, EURCAD, EURCHF, GBPAUD, GBPCAD, GBPCHF, AUDCAD, AUDCHF, CADJPY, CHFJPY, CADCHF`
 - **Intermarket Reference:** `USDX, VIX, US500, US10Y, IEF`
@@ -11,11 +11,11 @@
 ## 2. Full 7-Currency Strength Basket (21 Pairs) & Upgraded Top Majors
 | Currency Index | Pairs | M15 (4H) | H1 (24H) | H4 (5D) | D1 (20D) | Basket Bias |
 |---|---|---|---|---|---|---|
-| **USD Index** | 6/6 | +0.01% | +0.29% | +0.95% | +2.28% | 🟢 Strong BULL |
+| **USD Index** | 6/6 | +0.00% | +0.29% | +0.95% | +2.28% | 🟢 Strong BULL |
 | **JPY Index** | 6/6 | -0.01% | +0.17% | +0.29% | +0.73% | 🟢 Strong BULL |
 | **GBP Index** | 6/6 | -0.00% | +0.05% | -0.13% | -0.77% | ⚪ Neutral |
 | **CAD Index** | 6/6 | -0.00% | -0.07% | -0.01% | +0.44% | 🟠 Bearish |
-| **AUD Index** | 6/6 | -0.01% | -0.09% | +0.13% | -0.52% | 🟠 Bearish |
+| **AUD Index** | 6/6 | -0.00% | -0.09% | +0.13% | -0.52% | 🟠 Bearish |
 | **EUR Index** | 6/6 | +0.00% | -0.16% | -0.73% | -0.95% | 🔴 Strong BEAR |
 | **CHF Index** | 6/6 | +0.01% | -0.20% | -0.51% | -1.22% | 🔴 Strong BEAR |
 
@@ -240,7 +240,7 @@
 
 ## 12. Council Extended Metrics (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
 - **Liquidity Regime:** `⚠️ THIN HOLIDAY LIQUIDITY (Dec 21–Jan 2: Avoid M15 / Cut Risk 50%)`
-- **Extra Macro:** US10Y: `5.200% (+0.144)` | US02Y: `N/A` | US30Y: `5.581% (+0.110)` | US100: `27493.25 (-1.17%)` | BTC: `49012.71 (-0.63%)` | OIL: `80.87 (+5.91%)` | COPPER: `5.98 (+10.11%)` | DE10Y: `3.300% (-0.020)` | JP10Y: `2.765% (-0.009)` | US10Y-DE10Y: `+1.900%` | US10Y-JP10Y: `+2.435%`
+- **Extra Macro:** US10Y: `5.200% (+0.144)` | US02Y: `N/A` | US30Y: `5.581% (+0.110)` | US100: `27493.25 (-1.17%)` | BTC: `49081.00 (-0.49%)` | OIL: `80.87 (+5.91%)` | COPPER: `5.98 (+10.11%)` | DE10Y: `3.300% (-0.020)` | JP10Y: `2.765% (-0.009)` | US10Y-DE10Y: `+1.900%` | US10Y-JP10Y: `+2.435%`
 | Asset | Seasonality | ATRx (Risk Cap) | Daily CPR | VWAP/TWAP | Quarters Theory | PA (D1 / H4) | Weinstein Stage |
 |---|---|---|---|---|---|---|---|
 | **EURUSD** | Neutral (50.0%) | 0.72 (🟢100%) | Below [1.05797–1.05913] | Above TWAP (1.05519) | Q=1.0550 (Hesitation +0.0002) | Doji+BullPin / Doji | Stage 4 (Down) |
@@ -271,8 +271,8 @@
 |---|---|---|---|---|---|
 | **EURUSD** | `TPO/Range Proxy` | 1.05748 / **1.05967** / 1.06061 (Below VAL) | **1.05519** (±1σ: 1.05519..1.05519 ; ±2σ: 1.05519..1.05519 ; At VWAP) | Day 50%B (+0%) ; 4H 56%B ; Balanced | Walls ↑1.05801 / ↓1.05468 ; LVN 1.05613 ; Stops: EQH 1.0591 / EQL 1.05452 |
 | **GBPUSD** | `TPO/Range Proxy` | 1.26844 / **1.26978** / 1.27166 (Below VAL) | **1.26669** (±1σ: 1.26669..1.26669 ; ±2σ: 1.26669..1.26669 ; At VWAP) | Day 50%B (+0%) ; 4H 43%B ; Balanced | Walls ↑1.27014 / ↓1.26656 ; LVN 1.27228 ; Stops: EQH 1.2701 |
-| **USDJPY** | `TPO/Range Proxy` | 162.458 / **162.526** / 162.868 (Inside VA) | **162.558** (±1σ: 162.509..162.606 ; ±2σ: 162.461..162.654 ; -1σ..VWAP) | Day 50%B (+0%) ; 4H 50%B ; Balanced | Walls ↑162.557 / ↓162.496 ; LVN 162.633 ; Stops: EQH 162.864 |
-| **AUDUSD** | `TPO/Range Proxy` | 0.64792 / **0.64841** / 0.64927 (Below VAL) | **0.64746** (±1σ: 0.64736..0.64757 ; ±2σ: 0.64725..0.64767 ; Above +2σ) | Day 5%B (-89%) ; 4H 50%B ; Balanced | Walls ↑0.64908 / ↓0.64774 ; LVN 0.64744 ; Stops: EQH 0.64779 / EQL 0.64763 |
+| **USDJPY** | `TPO/Range Proxy` | 162.473 / **162.526** / 162.868 (Inside VA) | **162.557** (±1σ: 162.51..162.605 ; ±2σ: 162.463..162.652 ; -1σ..VWAP) | Day 50%B (+0%) ; 4H 50%B ; Balanced | Walls ↑162.875 / ↓162.496 ; LVN 162.633 ; Stops: EQH 162.864 |
+| **AUDUSD** | `TPO/Range Proxy` | 0.64792 / **0.64908** / 0.64927 (Below VAL) | **0.64746** (±1σ: 0.64736..0.64757 ; ±2σ: 0.64725..0.64768 ; Above +2σ) | Day 6%B (-89%) ; 4H 50%B ; Balanced | Walls ↑0.64841 / ↓0.64774 ; LVN 0.64744 ; Stops: EQH 0.64779 / EQL 0.64763 |
 | **USDCAD** | `TPO/Range Proxy` | 1.44096 / **1.44256** / 1.44398 (Above VAH) | **1.44651** (±1σ: 1.44644..1.44658 ; ±2σ: 1.44636..1.44665 ; -2σ..-1σ) | Day 84%B (+67%) ; 4H 64%B ; Balanced | Walls ↑1.44653 / ↓1.44294 ; LVN 1.44067 ; Stops: EQH 1.44663 / EQL 1.4453 |
 | **USDCHF** | `TPO/Range Proxy` | 0.86877 / **0.87015** / 0.87279 (Above VAH) | **0.87404** (±1σ: 0.8737..0.87438 ; ±2σ: 0.87335..0.87472 ; VWAP..+1σ) | Day 49%B (-1%) ; 4H 49%B ; Balanced | Walls ↑0.87438 / ↓0.87163 ; LVN 0.87311 ; Stops: EQH 0.8746 / EQL 0.87397 |
 | **GOLD** | `TPO/Range Proxy` | 3565.11 / **3587.96** / 3598.78 (Inside VA) | **3576.03** (±1σ: 3557.69..3594.38 ; ±2σ: 3539.35..3612.72 ; VWAP..+1σ) | Day 52%B (+4%) ; 4H 46%B ; 🔴 SellImb(2) ⚠️ BearDeltaDiv | Walls ↑3592.77 / ↓3580.74 ; LVN 3554.28 ; Stops: EQH 3590.9 / EQL 3585.95 |
