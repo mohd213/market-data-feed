@@ -1,5 +1,5 @@
 # MASAD AI-READY MARKET FEED (UTC)
-- **Updated:** `2027-01-01 12:03 UTC` | `2027-01-01 14:03 GMT+2`
+- **Updated:** `2027-01-01 12:33 UTC` | `2027-01-01 14:33 GMT+2`
 - **Tradeable Universe (Execution):** `EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, GOLD, SILVER` (Top 2 Strongest Setups)
 - **Full 15 Analytical Crosses (21-Pair 7-CCY Basket):** `EURGBP, EURJPY, GBPJPY, EURAUD, AUDJPY, EURCAD, EURCHF, GBPAUD, GBPCAD, GBPCHF, AUDCAD, AUDCHF, CADJPY, CHFJPY, CADCHF`
 - **Intermarket Reference:** `USDX, VIX, US500, US10Y, IEF`
@@ -20,9 +20,9 @@
 | **CHF Index** | 6/6 | -0.06% | -0.33% | -0.51% | -1.22% | 🔴 Strong BEAR |
 
 **Top Tradeable Majors Ranked by 3-in-1 Hybrid Engine (A1: H4 ER + HTF FVG | A2: MTF Strength + Breakout | A3: ICT/ZAIN ZAKI Sweep + D1 Bias + SMT):**
-- **SELL AUDUSD** — Total `61/100` (`A1:+35` `A2:+21` `A3:+5`) | H4 ER `0.339` | FVG `INSIDE H4 BEAR` | Sweep `Inside Asian Range` | D1 `⚪ Inside/Wick` | ADR `16%` | SMT✓
 - **SELL EURUSD** — Total `60/100` (`A1:+35` `A2:+20` `A3:+5`) | H4 ER `0.484` | FVG `INSIDE H4 BEAR` | Sweep `Inside Asian Range` | D1 `⚪ Inside/Wick` | ADR `0%` | SMT✓ | MTF-3TF✓
 - **SELL GBPUSD** — Total `55/100` (`A1:+35` `A2:+20` `A3:+0`) | H4 ER `0.392` | FVG `INSIDE H4 BEAR` | Sweep `Inside Asian Range` | D1 `⚪ Inside/Wick` | ADR `0%` | MTF-3TF✓
+- **SELL AUDUSD** — Total `51/100` (`A1:+35` `A2:+11` `A3:+5`) | H4 ER `0.339` | FVG `INSIDE H4 BEAR` | Sweep `Inside Asian Range` | D1 `⚪ Inside/Wick` | ADR `16%` | SMT✓
 - **BUY USDCAD** — Total `50/100` (`A1:+24` `A2:+21` `A3:+5`) | H4 ER `0.423` | FVG `H4 BULL (1.8x ATR)` | Sweep `Inside Asian Range` | D1 `⚪ Inside/Wick` | ADR `9%` | SMT✓
 
 ## 3. Quant Snapshot (H1 Ref — Deep History EMA200 & Extension)
@@ -54,7 +54,7 @@
 | **USDX** | `2026-12-31 23:00` | 107.447 | -0.00% | 71.1 | 0.102 | 107.264 | 107.043 | 106.521 | 92.7% | +1.79x |
 | **VIX** | `2026-12-31 21:00` | 17.68 | -1.17% | 53.7 | 0.64 | 17.62 | 17.01 | 18.65 | 56.7% | +0.09x |
 | **US500** | `2026-12-31 20:30` | 7266.93 | +0.03% | 37.4 | 22.92 | 7306.02 | 7309.93 | 7301.21 | 22.4% | -1.71x |
-| **US10Y** | `2026-12-31 19:20` | 5.2 | -0.15% | 79.8 | 0.023 | 5.122 | 5.067 | 5.008 | 95.2% | +3.39x ⚠️OB |
+| **US10Y** | `2026-12-31 19:20` | 5.2 | -0.15% | 79.8 | 0.024 | 5.122 | 5.067 | 5.008 | 95.2% | +3.25x ⚠️OB |
 | **IEF** | `2026-12-31 20:30` | 89.65 | -0.06% | 14.2 | 0.118 | 90.17 | 90.516 | 90.931 | 1.6% | -4.41x ⚠️OS |
 
 ## 4. MTF Alignment, ADX(14), ER(20), TTM Squeeze & ATR Ratio
@@ -63,16 +63,16 @@
 | **EURUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 55.8 (+5.2/-27.6) | 0.484 | ⚪ Normal / ⚪ Normal | 0.89 ⚖️Norm |
 | **GBPUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 55.2 (+6.3/-28.5) | 0.392 | ⚪ Normal / ⚪ Normal | 0.00 🐢Slow |
 | **USDJPY** | BULL | BULL | BULL | NEUTRAL | BEAR | 23.0 (+20.9/-12.9) | 0.056 | ⚪ Normal / ⚪ Normal | N/A |
-| **AUDUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 48.7 (+13.2/-27.6) | 0.339 | ⚪ Normal / 🔥 FIRED BEAR | 0.00 🐢Slow |
+| **AUDUSD** | BEAR | BEAR | BEAR | BEAR | BEAR | 48.7 (+13.2/-27.6) | 0.339 | ⚪ Normal / ⚪ Normal | 0.00 🐢Slow |
 | **USDCAD** | BULL | BULL | BULL | BULL | BULL | 23.5 (+23.5/-13.2) | 0.423 | ⚪ Normal / 🔥 FIRED BEAR | 0.00 🐢Slow |
 | **USDCHF** | BULL | BULL | BULL | BULL | BULL | 40.3 (+25.2/-8.7) | 0.520 | ⚪ Normal / 🟡 SQZ ON (3b) | 0.67 🐢Slow |
 | **GOLD** | NEUTRAL | BEAR | BEAR | NEUTRAL | BULL | 25.7 (+12.9/-23.4) | 0.079 | 🟡 SQZ ON (2b) / 🟡 SQZ ON (15b) | 0.72 🐢Slow |
 | **SILVER** | NEUTRAL | BEAR | BEAR | BULL | BULL | 29.5 (+24.9/-37.8) | 0.080 | 🟡 SQZ ON (1b) / 🟡 SQZ ON (7b) | 0.70 🐢Slow |
 | **EURGBP** | BEAR | BEAR | BEAR | BEAR | BEAR | 16.2 (+11.0/-18.3) | 0.552 | ⚪ Normal / ⚪ Normal | 1.50 ⚡Fast |
 | **EURJPY** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 25.8 (+11.9/-23.6) | 0.476 | ⚪ Normal / ⚪ Normal | 1.18 ⚡Fast |
-| **GBPJPY** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 24.4 (+13.1/-23.0) | 0.321 | ⚪ Normal / 🔥 FIRED BULL | N/A |
+| **GBPJPY** | NEUTRAL | BEAR | BEAR | BEAR | BEAR | 24.4 (+13.1/-23.0) | 0.321 | ⚪ Normal / ⚪ Normal | N/A |
 | **EURAUD** | BEAR | BEAR | BEAR | BEAR | BEAR | 22.6 (+16.9/-22.1) | 0.302 | 🟡 SQZ ON (4b) / ⚪ Normal | 0.25 🐢Slow |
-| **AUDJPY** | NEUTRAL | BEAR | BEAR | NEUTRAL | BEAR | 23.9 (+17.9/-22.0) | 0.278 | ⚪ Normal / ⚪ Normal | 0.00 🐢Slow |
+| **AUDJPY** | NEUTRAL | BEAR | BEAR | NEUTRAL | BEAR | 23.9 (+17.9/-22.0) | 0.278 | ⚪ Normal / 🟡 SQZ ON (1b) | 0.00 🐢Slow |
 | **EURCAD** | BEAR | BEAR | BEAR | BEAR | BEAR | 44.8 (+6.3/-25.6) | 0.366 | 🟡 SQZ ON (5b) / ⚪ Normal | 0.00 🐢Slow |
 | **EURCHF** | BEAR | BEAR | BEAR | BEAR | BEAR | 16.6 (+18.5/-21.0) | 0.147 | 🟡 SQZ ON (10b) / 🟡 SQZ ON (16b) | 0.30 🐢Slow |
 | **GBPAUD** | BULL | BULL | NEUTRAL | BEAR | NEUTRAL | 25.4 (+16.1/-19.7) | 0.098 | 🟡 SQZ ON (6b) / ⚪ Normal | 4.00 ⚡Fast |
@@ -240,7 +240,7 @@
 
 ## 12. Council Extended Metrics (Extra Macro, CPR/VWAP, Quarters, PA, Stage, Seasonality & ATRx Risk)
 - **Liquidity Regime:** `⚠️ THIN HOLIDAY LIQUIDITY (Dec 21–Jan 2: Avoid M15 / Cut Risk 50%)`
-- **Extra Macro:** US10Y: `5.200% (+0.144)` | US02Y: `N/A` | US30Y: `5.581% (+0.110)` | US100: `27493.25 (-1.17%)` | BTC: `49429.86 (+0.22%)` | OIL: `80.87 (+5.91%)` | COPPER: `5.98 (+10.11%)` | DE10Y: `3.300% (-0.020)` | JP10Y: `2.765% (-0.009)` | US10Y-DE10Y: `+1.900%` | US10Y-JP10Y: `+2.435%`
+- **Extra Macro:** US10Y: `5.200% (+0.144)` | US02Y: `N/A` | US30Y: `5.581% (+0.110)` | US100: `27493.25 (-1.17%)` | BTC: `49383.91 (+0.12%)` | OIL: `80.87 (+5.91%)` | COPPER: `5.98 (+10.11%)` | DE10Y: `3.300% (-0.020)` | JP10Y: `2.765% (-0.009)` | US10Y-DE10Y: `+1.900%` | US10Y-JP10Y: `+2.435%`
 | Asset | Seasonality | ATRx (Risk Cap) | Daily CPR | VWAP/TWAP | Quarters Theory | PA (D1 / H4) | Weinstein Stage |
 |---|---|---|---|---|---|---|---|
 | **EURUSD** | Neutral (50.0%) | 0.72 (🟢100%) | Below [1.05797–1.05913] | Above TWAP (1.05519) | Q=1.0550 (Hesitation +0.0002) | Doji+BullPin / Doji | Stage 4 (Down) |
@@ -271,8 +271,8 @@
 |---|---|---|---|---|---|
 | **EURUSD** | `TPO/Range Proxy` | 1.05748 / **1.05967** / 1.06061 (Below VAL) | **1.05519** (±1σ: 1.05519..1.05519 ; ±2σ: 1.05519..1.05519 ; At VWAP) | Day 50%B (+0%) ; 4H 56%B ; Balanced | Walls ↑1.05801 / ↓1.05468 ; LVN 1.05613 ; Stops: EQH 1.0591 / EQL 1.05452 |
 | **GBPUSD** | `TPO/Range Proxy` | 1.26844 / **1.26978** / 1.27166 (Below VAL) | **1.26669** (±1σ: 1.26669..1.26669 ; ±2σ: 1.26669..1.26669 ; At VWAP) | Day 50%B (+0%) ; 4H 43%B ; Balanced | Walls ↑1.27014 / ↓1.26656 ; LVN 1.27228 ; Stops: EQH 1.2701 |
-| **USDJPY** | `TPO/Range Proxy` | 162.37 / **162.551** / 162.817 (Inside VA) | **162.562** (±1σ: 162.502..162.622 ; ±2σ: 162.441..162.683 ; -1σ..VWAP) | Day 50%B (+0%) ; 4H 50%B ; Balanced | Walls ↑162.877 / ↓162.516 ; LVN 162.602 ; Stops: EQH 162.574 |
-| **AUDUSD** | `TPO/Range Proxy` | 0.64815 / **0.64841** / 0.64927 (Below VAL) | **0.64746** (±1σ: 0.64736..0.64755 ; ±2σ: 0.64726..0.64765 ; Above +2σ) | Day 4%B (-91%) ; 4H 50%B ; Balanced | Walls ↑0.64908 / ↓0.64774 ; LVN 0.64744 ; Stops: EQH 0.64779 / EQL 0.64763 |
+| **USDJPY** | `TPO/Range Proxy` | 162.387 / **162.551** / 162.834 (Inside VA) | **162.561** (±1σ: 162.503..162.619 ; ±2σ: 162.445..162.678 ; -1σ..VWAP) | Day 50%B (+0%) ; 4H 50%B ; Balanced | Walls ↑162.877 / ↓162.516 ; LVN 162.602 ; Stops: EQH 162.574 |
+| **AUDUSD** | `TPO/Range Proxy` | 0.64807 / **0.64841** / 0.64927 (Below VAL) | **0.64746** (±1σ: 0.64736..0.64755 ; ±2σ: 0.64726..0.64765 ; Above +2σ) | Day 5%B (-91%) ; 4H 50%B ; Balanced | Walls ↑0.64878 / ↓0.64774 ; LVN 0.64744 ; Stops: EQH 0.64779 / EQL 0.64763 |
 | **USDCAD** | `TPO/Range Proxy` | 1.44096 / **1.44256** / 1.44398 (Above VAH) | **1.44652** (±1σ: 1.44645..1.44659 ; ±2σ: 1.44638..1.44666 ; -2σ..-1σ) | Day 86%B (+72%) ; 4H 62%B ; Balanced | Walls ↑1.44653 / ↓1.44294 ; LVN 1.44067 ; Stops: EQH 1.44663 / EQL 1.4453 |
 | **USDCHF** | `TPO/Range Proxy` | 0.86877 / **0.87015** / 0.87279 (Above VAH) | **0.87404** (±1σ: 0.87369..0.87438 ; ±2σ: 0.87335..0.87472 ; VWAP..+1σ) | Day 49%B (-2%) ; 4H 49%B ; Balanced | Walls ↑0.87438 / ↓0.87163 ; LVN 0.87311 ; Stops: EQH 0.8746 / EQL 0.87397 |
 | **GOLD** | `TPO/Range Proxy` | 3565.11 / **3587.96** / 3598.78 (Inside VA) | **3576.01** (±1σ: 3557.65..3594.37 ; ±2σ: 3539.28..3612.74 ; VWAP..+1σ) | Day 52%B (+4%) ; 4H 46%B ; 🔴 SellImb(2) ⚠️ BearDeltaDiv | Walls ↑3592.77 / ↓3580.74 ; LVN 3554.28 ; Stops: EQH 3590.9 / EQL 3585.95 |
@@ -4180,8 +4180,6 @@ time,open,high,low,close,tick_volume
 ### USDJPY_M15 (exported 250 of 3500 analyzed bars)
 ```csv
 time,open,high,low,close,tick_volume
-2026-12-29 15:15:00,162.703,162.724,162.672,162.676,0
-2026-12-29 15:30:00,162.676,162.727,162.675,162.696,0
 2026-12-29 15:45:00,162.696,162.707,162.609,162.653,0
 2026-12-29 16:00:00,162.652,162.675,162.612,162.641,0
 2026-12-29 16:15:00,162.638,162.686,162.615,162.677,0
@@ -4430,17 +4428,13 @@ time,open,high,low,close,tick_volume
 2027-01-01 11:30:00,162.55,162.55,162.55,162.55,0
 2027-01-01 11:45:00,162.55,162.55,162.55,162.55,0
 2027-01-01 12:00:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:15:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:30:00,162.55,162.55,162.55,162.55,0
 ```
 
 ### USDJPY_M5 (exported 250 of 3500 analyzed bars)
 ```csv
 time,open,high,low,close,tick_volume
-2026-12-31 07:45:00,162.432,162.456,162.432,162.445,0
-2026-12-31 07:50:00,162.446,162.472,162.432,162.453,0
-2026-12-31 07:55:00,162.445,162.463,162.43,162.437,0
-2026-12-31 08:00:00,162.432,162.505,162.428,162.495,0
-2026-12-31 08:05:00,162.487,162.507,162.473,162.489,0
-2026-12-31 08:10:00,162.49,162.527,162.488,162.514,0
 2026-12-31 08:15:00,162.52,162.526,162.488,162.497,0
 2026-12-31 08:20:00,162.504,162.51,162.449,162.47,0
 2026-12-31 08:25:00,162.471,162.508,162.454,162.504,0
@@ -4685,6 +4679,12 @@ time,open,high,low,close,tick_volume
 2027-01-01 11:50:00,162.55,162.55,162.55,162.55,0
 2027-01-01 11:55:00,162.55,162.55,162.55,162.55,0
 2027-01-01 12:00:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:05:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:10:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:15:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:20:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:25:00,162.55,162.55,162.55,162.55,0
+2027-01-01 12:30:00,162.55,162.55,162.55,162.55,0
 ```
 
 ### AUDUSD_MN1 (exported 60 of 248 analyzed bars)
@@ -5645,7 +5645,6 @@ time,open,high,low,close,tick_volume
 ### AUDUSD_M15 (exported 250 of 3500 analyzed bars)
 ```csv
 time,open,high,low,close,tick_volume
-2026-12-29 18:00:00,0.65041,0.65041,0.65028,0.65028,0
 2026-12-29 18:15:00,0.65024,0.65032,0.65011,0.65015,0
 2026-12-29 18:30:00,0.65011,0.65011,0.64986,0.6499,0
 2026-12-29 18:45:00,0.64998,0.65015,0.64994,0.65007,0
@@ -5895,16 +5894,12 @@ time,open,high,low,close,tick_volume
 2027-01-01 11:15:00,0.64775,0.64775,0.64775,0.64775,0
 2027-01-01 11:45:00,0.64775,0.64775,0.64775,0.64775,0
 2027-01-01 12:00:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:15:00,0.64775,0.64775,0.64775,0.64775,0
 ```
 
 ### AUDUSD_M5 (exported 250 of 3500 analyzed bars)
 ```csv
 time,open,high,low,close,tick_volume
-2026-12-31 10:45:00,0.64847,0.64847,0.64838,0.64838,0
-2026-12-31 10:50:00,0.64826,0.64826,0.64813,0.64813,0
-2026-12-31 10:55:00,0.6483,0.64842,0.6483,0.64842,0
-2026-12-31 11:00:00,0.64842,0.64851,0.64842,0.64851,0
-2026-12-31 11:05:00,0.64842,0.64851,0.64838,0.64851,0
 2026-12-31 11:10:00,0.64842,0.64847,0.64842,0.64847,0
 2026-12-31 11:15:00,0.64842,0.64851,0.64842,0.64851,0
 2026-12-31 11:20:00,0.64863,0.64868,0.64863,0.64868,0
@@ -6150,6 +6145,11 @@ time,open,high,low,close,tick_volume
 2027-01-01 11:25:00,0.64775,0.64775,0.64775,0.64775,0
 2027-01-01 11:55:00,0.64775,0.64775,0.64775,0.64775,0
 2027-01-01 12:00:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:05:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:10:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:15:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:20:00,0.64775,0.64775,0.64775,0.64775,0
+2027-01-01 12:25:00,0.64775,0.64775,0.64775,0.64775,0
 ```
 
 ### USDCAD_MN1 (exported 60 of 250 analyzed bars)
